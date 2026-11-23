@@ -155,6 +155,79 @@ class MusicAssistantShortcutTest extends MusicAssistantTestCase
         $this->assertSame([], $this->httpCalls());
     }
 
+    // Bedienknöpfe
+
+    public function testFormOffersControlsCheckboxDisabledByDefault(): void
+    {
+        $shortcutId = $this->createShortcut($this->createConnection(), 0, []);
+
+        $form = json_decode(IPS\InstanceManager::getInstanceInterface($shortcutId)->GetConfigurationForm(), true);
+        $checkboxes = array_values(array_filter($form['elements'], static function (array $element): bool {
+            return ($element['name'] ?? '') === 'ShowControls';
+        }));
+
+        $this->assertCount(1, $checkboxes);
+        $this->assertSame('CheckBox', $checkboxes[0]['type']);
+        $this->assertFalse(IPS_GetProperty($shortcutId, 'ShowControls'));
+    }
+
+    /**
+     * @dataProvider controlProvider
+     */
+    public function testControlButtonSendsCommandThroughPlayer(string $control, string $command, ?string $resetIdent): void
+    {
+        $connectionId = $this->createConnection();
+        $playerInstanceId = $this->createProfiledPlayer($connectionId);
+        $shortcutId = $this->createShortcut($connectionId, $playerInstanceId, [], true);
+        $this->simulateHttpResult($command, null);
+
+        IPS_RequestAction($shortcutId, $control, true);
+
+        $this->assertSame(['player_id' => 'player-1'], $this->lastCall($command)['args']);
+        if ($resetIdent !== null) {
+            $this->assertSame(0, GetValue(IPS_GetObjectIDByIdent($resetIdent, $playerInstanceId)));
+        }
+    }
+
+    public static function controlProvider(): array
+    {
+        return [
+            'leiser' => ['VolumeDown', 'players/cmd/group_volume_down', 'VolumeDown'],
+            'stopp'  => ['Stop', 'players/cmd/stop', null],
+            'lauter' => ['VolumeUp', 'players/cmd/group_volume_up', 'VolumeUp']
+        ];
+    }
+
+    public function testControlButtonsDoNotControlPlayerOfOtherConnection(): void
+    {
+        $playerInstanceId = $this->createProfiledPlayer($this->createConnection());
+        $shortcutId = $this->createShortcut($this->createConnection(), $playerInstanceId, [], true);
+
+        foreach (['VolumeDown', 'Stop', 'VolumeUp'] as $control) {
+            IPS_RequestAction($shortcutId, $control, true);
+        }
+
+        $this->assertSame([], $this->httpCalls());
+    }
+
+    public function testTileHidesControlsByDefault(): void
+    {
+        $connectionId = $this->createConnection();
+        $shortcutId = $this->createShortcut($connectionId, $this->createProfiledPlayer($connectionId), []);
+
+        $this->assertSame(['visible' => false, 'enabled' => true], $this->tileState($shortcutId)['controls']);
+    }
+
+    public function testTileShowsControlsAndDisablesThemWithoutValidPlayer(): void
+    {
+        $connectionId = $this->createConnection();
+        $activeId = $this->createShortcut($connectionId, $this->createProfiledPlayer($connectionId), [], true);
+        $inactiveId = $this->createShortcut($connectionId, 0, [], true);
+
+        $this->assertSame(['visible' => true, 'enabled' => true], $this->tileState($activeId)['controls']);
+        $this->assertSame(['visible' => true, 'enabled' => false], $this->tileState($inactiveId)['controls']);
+    }
+
     // Kachel
 
     public function testTileShowsEntriesWithLabels(): void
@@ -440,11 +513,12 @@ class MusicAssistantShortcutTest extends MusicAssistantTestCase
         return $instanceId;
     }
 
-    private function createShortcut(int $connectionId, int $playerInstanceId, array $entries): int
+    private function createShortcut(int $connectionId, int $playerInstanceId, array $entries, bool $showControls = false): int
     {
         $shortcutId = IPS_CreateInstance(self::SHORTCUT_MODULE_ID);
         IPS_SetProperty($shortcutId, 'PlayerInstanceID', $playerInstanceId);
         IPS_SetProperty($shortcutId, 'Entries', json_encode($entries));
+        IPS_SetProperty($shortcutId, 'ShowControls', $showControls);
         IPS_ConnectInstance($shortcutId, $connectionId);
         IPS_ApplyChanges($shortcutId);
         $this->clearHttpCalls();

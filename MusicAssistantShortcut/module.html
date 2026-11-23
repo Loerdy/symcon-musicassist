@@ -28,14 +28,12 @@
             overflow: hidden;
         }
 
-        .shortcuts {
+        .tile {
             --button-background: rgb(255 255 255 / 7%);
             --button-hover: rgb(255 255 255 / 14%);
             --button-border: color-mix(in srgb, currentColor 18%, transparent);
-            display: grid;
-            /* Spalten und Zeilen setzt layoutGrid(); minmax(0, …) verhindert, dass Bilder die Zeilen über die Kachel hinaus vergrößern. */
-            grid-template-columns: repeat(var(--columns, 1), minmax(0, 1fr));
-            grid-template-rows: repeat(var(--rows, 1), minmax(0, 1fr));
+            display: flex;
+            flex-direction: column;
             gap: clamp(6px, 2cqmin, 12px);
             width: 100%;
             height: 100%;
@@ -43,10 +41,70 @@
             color: var(--content-color, #f3f4f6);
         }
 
-        .shortcuts[data-theme="light"] {
+        .tile[data-theme="light"] {
             --button-background: rgb(0 0 0 / 5%);
             --button-hover: rgb(0 0 0 / 10%);
             color: var(--content-color, #202327);
+        }
+
+        .shortcuts {
+            display: grid;
+            /* Spalten und Zeilen setzt layoutGrid(); minmax(0, …) verhindert, dass Bilder die Zeilen über die Kachel hinaus vergrößern. */
+            grid-template-columns: repeat(var(--columns, 1), minmax(0, 1fr));
+            grid-template-rows: repeat(var(--rows, 1), minmax(0, 1fr));
+            gap: clamp(6px, 2cqmin, 12px);
+            flex: 1 1 auto;
+            min-height: 0;
+        }
+
+        .controls {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: clamp(6px, 2cqmin, 12px);
+            flex: 0 0 auto;
+            height: clamp(32px, 16cqh, 56px);
+        }
+
+        .controls[hidden] {
+            display: none;
+        }
+
+        .control {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 0;
+            padding: 4px;
+            border: 1px solid var(--button-border);
+            border-radius: 12px;
+            background: var(--button-background);
+            color: inherit;
+            cursor: pointer;
+            transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+        }
+
+        .control:hover {
+            background: var(--button-hover);
+        }
+
+        .control:active,
+        .control[data-pressed="true"] {
+            border-color: var(--accent-color, currentColor);
+            transform: scale(0.97);
+        }
+
+        .control:disabled {
+            cursor: default;
+            opacity: 0.45;
+            transform: none;
+        }
+
+        .control svg {
+            width: auto;
+            height: 70%;
+            max-height: 28px;
+            fill: currentColor;
+            opacity: 0.85;
         }
 
         .shortcut {
@@ -145,7 +203,20 @@
     </style>
 </head>
 <body>
-    <main class="shortcuts" id="shortcuts"></main>
+    <div class="tile" id="tile">
+        <main class="shortcuts" id="shortcuts"></main>
+        <nav class="controls" id="controls" hidden>
+            <button type="button" class="control" data-action="VolumeDown" data-caption="Volume down">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.5 12A4.5 4.5 0 0 0 16 7.97v8.05A4.47 4.47 0 0 0 18.5 12ZM5 9v6h4l5 5V4L9 9H5Z"/></svg>
+            </button>
+            <button type="button" class="control" data-action="Stop" data-caption="Stop">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>
+            </button>
+            <button type="button" class="control" data-action="VolumeUp" data-caption="Volume up">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3Zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05A4.47 4.47 0 0 0 16.5 12ZM14 3.23v2.06a7 7 0 0 1 0 13.42v2.06A9 9 0 0 0 14 3.23Z"/></svg>
+            </button>
+        </nav>
+    </div>
 
     <template id="icon-radio">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6H8.3l8.26-3.34-.68-1.66L3.24 6.13C2.51 6.42 2 7.15 2 8v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2Zm0 2v3h-2V9h-2v2H4V8h16ZM7 19a3 3 0 1 1 0-6 3 3 0 0 1 0 6Z"/></svg>
@@ -157,10 +228,12 @@
     <script>
         "use strict";
 
+        const tile = document.getElementById("tile");
         const container = document.getElementById("shortcuts");
+        const controls = document.getElementById("controls");
 
         function detectSymconTheme() {
-            const cardColor = getComputedStyle(container).getPropertyValue("--card-color").trim();
+            const cardColor = getComputedStyle(tile).getPropertyValue("--card-color").trim();
             let theme = "dark";
             if (cardColor !== "") {
                 const canvas = document.createElement("canvas");
@@ -178,7 +251,7 @@
                     theme = linear[0] * 0.2126 + linear[1] * 0.7152 + linear[2] * 0.0722 > 0.42 ? "light" : "dark";
                 }
             }
-            container.dataset.theme = theme;
+            tile.dataset.theme = theme;
         }
 
         // Wählt die Spaltenzahl, bei der die Buttons am größten und damit möglichst quadratisch werden.
@@ -201,8 +274,23 @@
             container.style.setProperty("--size", Math.max(0, Math.floor(best.size)) + "px");
         }
 
+        function pressFeedback(button) {
+            button.dataset.pressed = "true";
+            window.setTimeout(() => delete button.dataset.pressed, 400);
+        }
+
+        function renderControls(state) {
+            const settings = state && state.controls && typeof state.controls === "object" ? state.controls : {};
+            controls.hidden = settings.visible !== true;
+            controls.querySelectorAll("button").forEach((button) => {
+                button.disabled = settings.enabled !== true;
+            });
+        }
+
         function renderState(state) {
             const entries = state && Array.isArray(state.entries) ? state.entries : [];
+            // Zuerst die Bedienleiste, damit layoutGrid() die verbleibende Höhe misst.
+            renderControls(state);
             container.replaceChildren();
             container.dataset.count = String(entries.length);
             layoutGrid();
@@ -242,8 +330,7 @@
                 button.setAttribute("aria-label", text);
                 button.disabled = entry.available !== true;
                 button.addEventListener("click", () => {
-                    button.dataset.pressed = "true";
-                    window.setTimeout(() => delete button.dataset.pressed, 400);
+                    pressFeedback(button);
                     requestAction("Play", Number(entry.index));
                 });
                 container.append(button);
@@ -269,6 +356,16 @@
         themeObserver.observe(document.head, {childList: true, subtree: true, characterData: true});
         window.addEventListener("focus", detectSymconTheme);
         new ResizeObserver(layoutGrid).observe(container);
+
+        controls.querySelectorAll("button").forEach((button) => {
+            const caption = translate(button.dataset.caption);
+            button.title = caption;
+            button.setAttribute("aria-label", caption);
+            button.addEventListener("click", () => {
+                pressFeedback(button);
+                requestAction(button.dataset.action, true);
+            });
+        });
 
         detectSymconTheme();
         renderState(__MUSIC_ASSISTANT_INITIAL_STATE__);

@@ -80,6 +80,7 @@ Eine `MusicAssistant Shortcut`-Instanz (Schnellzugriff) stellt eine Kachel mit e
 - Jeder Button zeigt ein Bild: ein optional gewähltes eigenes Bild, sonst das Bild des Senders bzw. der Playlist aus der Music-Assistant-Bibliothek, sonst ein neutrales Symbol.
 - Bilder aus Music Assistant werden einmalig geladen und als ausgeblendete Medienobjekte unter der Instanz gespeichert. Die Kachel zeigt sie damit sofort, auch nach einem Neustart oder wenn Music Assistant nicht erreichbar ist. Neu geladen wird nur für neue Einträge oder über „Bilder aus Music Assistant neu laden“; schlägt das fehl, bleibt das bisherige Bild erhalten.
 - Ein eigenes Bild wird zuerst in der Konsole als Medienobjekt angelegt (Objekt hinzufügen → Medium → Bild, JPEG oder PNG bis 512 KB) und dann in der Spalte „Eigenes Bild“ gewählt. Wird das Medium geändert, aktualisiert sich die Kachel sofort; eigene Medien werden vom Modul nie verändert oder gelöscht.
+- Optional zeigt die Kachel unter den Einträgen eine Leiste mit den Buttons Leiser, Stopp und Lauter (Checkbox „Buttons für Leiser, Stopp und Lauter anzeigen“, standardmäßig aus). Die Befehle führt der gewählte Player aus, genauso wie seine Variablen „Lautstärke -“, „Lautstärke +“ und Stopp in „Wiedergabe“.
 
 ## Funktionen
 
@@ -320,6 +321,7 @@ A `MusicAssistant Shortcut` instance provides a tile with one or more buttons. T
 - Each button shows an image: an optionally selected own image, otherwise the station or playlist image from the Music Assistant library, otherwise a neutral icon.
 - Images from Music Assistant are loaded once and stored as hidden media objects below the instance. The tile therefore shows them immediately, even after a restart or while Music Assistant is unreachable. Images are only reloaded for new entries or through "Reload images from Music Assistant"; if this fails, the previous image is kept.
 - An own image is first created as a media object in the console (Add object → Media → Image, JPEG or PNG up to 512 KB) and then selected in the "Own image" column. When the media object changes, the tile updates immediately; own media objects are never modified or deleted by the module.
+- Optionally, the tile shows a bar with the buttons volume down, stop and volume up below the entries (checkbox "Show buttons for volume down, stop and volume up", off by default). The commands are executed by the selected player, the same way as its variables "Volume -", "Volume +" and stop in "Playback".
 
 ## Features
 

@@ -24,6 +24,12 @@ class MusicAssistantShortcut extends IPSModule
     // Bilder werden als Data-URL an die Kachel übertragen; die Grenze entspricht der des Player-Covers.
     private const IMAGE_MAX_BYTES = 524288;
     private const IMAGE_MESSAGES = [MM_UPDATE, MM_CHANGEFILE, MM_DELETE];
+    // Bedienknopf der Kachel => Ident und Wert der vorhandenen Player-Aktion (Transport 1 = Stopp)
+    private const CONTROLS = [
+        'VolumeDown' => ['ident' => 'VolumeDown', 'value' => 1],
+        'Stop'       => ['ident' => 'Transport', 'value' => 1],
+        'VolumeUp'   => ['ident' => 'VolumeUp', 'value' => 1]
+    ];
     private const STATUS_INVALID_PLAYER = 201;
     private const STATUS_FOREIGN_PLAYER = 202;
 
@@ -33,6 +39,7 @@ class MusicAssistantShortcut extends IPSModule
 
         $this->RegisterPropertyInteger('PlayerInstanceID', 0);
         $this->RegisterPropertyString('Entries', '[]');
+        $this->RegisterPropertyBoolean('ShowControls', false);
 
         $this->RegisterTimer('LoadImages', 0, 'IPS_RequestAction($_IPS["TARGET"], "LoadImages", false);');
         $this->SetBuffer('ParentInstanceId', '0');
@@ -122,6 +129,11 @@ class MusicAssistantShortcut extends IPSModule
                 [
                     'type'    => 'Label',
                     'caption' => 'Without an image, the label is always shown.'
+                ],
+                [
+                    'type'    => 'CheckBox',
+                    'name'    => 'ShowControls',
+                    'caption' => 'Show buttons for volume down, stop and volume up'
                 ]
             ],
             'actions' => [
@@ -166,6 +178,12 @@ class MusicAssistantShortcut extends IPSModule
         switch ($Ident) {
             case 'Play':
                 $this->playEntry((int)$Value);
+                break;
+
+            case 'VolumeDown':
+            case 'Stop':
+            case 'VolumeUp':
+                $this->executeControl($Ident);
                 break;
 
             case 'LoadPlayerOptions':
@@ -251,6 +269,21 @@ class MusicAssistantShortcut extends IPSModule
             $entry['itemId']
         );
         $this->SendDebug('Play', 'Gestartet: ' . $entry['type'] . ':' . $entry['itemId'], 0);
+    }
+
+    private function executeControl(string $control): void
+    {
+        if ($this->configurationStatus() !== IS_ACTIVE) {
+            $this->SendDebug('Control', 'Konfiguration ist nicht vollständig gültig', 0);
+            return;
+        }
+        // Der Player führt den Befehl aus und protokolliert Fehler selbst.
+        IPS_RequestAction(
+            $this->ReadPropertyInteger('PlayerInstanceID'),
+            self::CONTROLS[$control]['ident'],
+            self::CONTROLS[$control]['value']
+        );
+        $this->SendDebug('Control', 'Ausgeführt: ' . $control, 0);
     }
 
     /**
@@ -608,7 +641,13 @@ class MusicAssistantShortcut extends IPSModule
                 'image'     => $image
             ];
         }
-        return ['entries' => $tiles];
+        return [
+            'entries'  => $tiles,
+            'controls' => [
+                'visible' => $this->ReadPropertyBoolean('ShowControls'),
+                'enabled' => $this->configurationStatus() === IS_ACTIVE
+            ]
+        ];
     }
 
     private function updateVisualization(): void

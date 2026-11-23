@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Die Connection zeigt im neuen Bereich „Diagnose“ einen kopierbaren Bericht mit den Versionen von Library, IP-Symcon, PHP und Music Assistant, dem Verbindungsstatus und den verbundenen Player-Instanzen. Token, Adressen, Player-Namen und Player-IDs sind nicht enthalten, sodass der Bericht gefahrlos im Forum geteilt werden kann.
+- Die Schnellzugriff-Kachel kann optional eine Leiste mit den Buttons Leiser, Stopp und Lauter für den gewählten Player anzeigen. Die Option wird im Formular per Checkbox eingeschaltet; bestehende Instanzen bleiben unverändert.
 
 ## v2.4.0 — 2026-10-30
 
