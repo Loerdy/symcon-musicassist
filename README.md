@@ -6,7 +6,7 @@ Diese IP-Symcon-Library bindet einen [Music-Assistant](https://www.music-assista
 
 ## Voraussetzungen
 
-- IP-Symcon ab Version 8.2 (mit dieser Version wird das Modul entwickelt und getestet)
+- IP-Symcon ab Version 8.2; entwickelt und getestet wird das Modul mit IP-Symcon 9.1. Die maximierte Kachel erfordert IP-Symcon 9.1, in älteren Versionen zeigt das Maximieren die Variablenliste der Instanz.
 - ein erreichbarer Music-Assistant-Server
 - Hostname oder IP-Adresse, Port und Zugriffstoken des Music-Assistant-Servers
 - Netzwerkzugriff des IP-Symcon-Systems auf die HTTP-API und den WebSocket von Music Assistant
@@ -251,7 +251,7 @@ This IP-Symcon library integrates a [Music Assistant](https://www.music-assistan
 
 ## Requirements
 
-- IP-Symcon version 8.2 or later (the module is developed and tested with this version)
+- IP-Symcon version 8.2 or later; the module is developed and tested with IP-Symcon 9.1. The maximized tile requires IP-Symcon 9.1, in older versions maximizing shows the instance's variable list.
 - an accessible Music Assistant server
 - the hostname or IP address, port, and access token of the Music Assistant server
 - network access from the IP-Symcon system to the Music Assistant HTTP API and WebSocket
