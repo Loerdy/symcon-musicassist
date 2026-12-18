@@ -814,6 +814,19 @@ class MusicAssistantPlayer extends IPSModule
                 $this->SetValue('VolumeUp', 0);
                 break;
 
+            case 'MemberVolumeUp':
+            case 'MemberVolumeDown':
+                try {
+                    $this->stepGroupMemberVolume((string)$Value, $Ident === 'MemberVolumeUp');
+                } catch (Throwable $e) {
+                    $this->SendDebug($Ident . ' failed', $e->getMessage(), 0);
+                    $this->LogMessage(sprintf(
+                        $this->Translate($Ident === 'MemberVolumeUp' ? 'Volume up failed: %s' : 'Volume down failed: %s'),
+                        $e->getMessage()
+                    ), KL_ERROR);
+                }
+                break;
+
             case 'VolumeDown':
                 if ((int)$Value === 1) {
                     try {

@@ -438,6 +438,29 @@ class MusicAssistantPlayerTimerTest extends MusicAssistantTestCase
         $this->assertSame(0, $this->timerInterval($playerInstanceId, 'RefreshGroupMemberVolumes'));
     }
 
+    public function testMemberVolumeStepsSendCommandForMember(): void
+    {
+        [, $playerInstanceId] = $this->createGroupWithMembers(['member-1', 'member-2']);
+
+        IPS_RequestAction($playerInstanceId, 'MemberVolumeUp', $this->memberVolumeIdent('member-2'));
+        IPS_RequestAction($playerInstanceId, 'MemberVolumeDown', $this->memberVolumeIdent('member-1'));
+
+        $this->assertSame([
+            ['command' => 'players/cmd/volume_up', 'args' => ['player_id' => 'member-2']],
+            ['command' => 'players/cmd/volume_down', 'args' => ['player_id' => 'member-1']]
+        ], $this->httpCalls());
+    }
+
+    public function testMemberVolumeStepForUnknownMemberSendsNothing(): void
+    {
+        [, $playerInstanceId] = $this->createGroupWithMembers(['member-1']);
+
+        IPS_RequestAction($playerInstanceId, 'MemberVolumeUp', $this->memberVolumeIdent('member-9'));
+        IPS_RequestAction($playerInstanceId, 'MemberVolumeDown', 'NowTitle');
+
+        $this->assertSame([], $this->httpCalls());
+    }
+
     public function testVolumeEventDuringSnapshotIsNotOverwritten(): void
     {
         [$connectionId, $playerInstanceId] = $this->createActivePlayer(self::GROUP_ID, ['ShowGroupMemberVolumes' => true]);

@@ -32,6 +32,8 @@ class MusicAssistantConnection extends IPSModule
         'players/cmd/pause',
         'players/cmd/next',
         'players/cmd/volume_set',
+        'players/cmd/volume_up',
+        'players/cmd/volume_down',
         'players/cmd/group_volume_up',
         'players/cmd/group_volume_down',
         'players/cmd/volume_mute',

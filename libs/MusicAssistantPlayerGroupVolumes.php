@@ -215,22 +215,14 @@ trait MusicAssistantPlayerGroupVolumes
             return false;
         }
         $playerId = $this->withGroupMemberVolumeLock(function () use ($ident, $value): ?string {
-            if (!$this->ReadPropertyBoolean('ShowGroupMemberVolumes')) {
-                return null;
-            }
-            $map = $this->readGroupMemberVolumeMap();
-            if ($map === null || !isset($map[$ident])) {
-                return null;
-            }
-            $variableId = @$this->GetIDForIdent($ident);
-            if ($variableId !== $map[$ident]['variable_id'] || !IPS_VariableExists($variableId)
-                || (IPS_GetVariable($variableId)['VariableType'] ?? -1) !== VARIABLETYPE_INTEGER) {
+            $playerId = $this->groupMemberPlayerIdUnlocked($ident);
+            if ($playerId === null) {
                 return null;
             }
             if (!is_int($value) || $value < 0 || $value > 100) {
                 throw new InvalidArgumentException($this->Translate('Group member volume must be between 0 and 100.'));
             }
-            return $map[$ident]['player_id'];
+            return $playerId;
         });
         if ($playerId === null) {
             return false;
@@ -241,6 +233,38 @@ trait MusicAssistantPlayerGroupVolumes
             'volume_level' => $value
         ]);
         return true;
+    }
+
+    // Lauter/Leiser eines Gruppenmitglieds; die Schrittweite bestimmt Music Assistant wie bei der Gruppe.
+    private function stepGroupMemberVolume(string $memberIdent, bool $up): void
+    {
+        $playerId = null;
+        if (str_starts_with($memberIdent, 'MemberVolume_') && $this->ReadPropertyBoolean('ShowGroupMemberVolumes')) {
+            $playerId = $this->withGroupMemberVolumeLock(function () use ($memberIdent): ?string {
+                return $this->groupMemberPlayerIdUnlocked($memberIdent);
+            });
+        }
+        if ($playerId === null) {
+            throw new InvalidArgumentException($this->Translate('The group member is not available.'));
+        }
+        $this->sendApiRequest($up ? 'players/cmd/volume_up' : 'players/cmd/volume_down', ['player_id' => $playerId]);
+    }
+
+    private function groupMemberPlayerIdUnlocked(string $ident): ?string
+    {
+        if (!$this->ReadPropertyBoolean('ShowGroupMemberVolumes')) {
+            return null;
+        }
+        $map = $this->readGroupMemberVolumeMap();
+        if ($map === null || !isset($map[$ident])) {
+            return null;
+        }
+        $variableId = @$this->GetIDForIdent($ident);
+        if ($variableId !== $map[$ident]['variable_id'] || !IPS_VariableExists($variableId)
+            || (IPS_GetVariable($variableId)['VariableType'] ?? -1) !== VARIABLETYPE_INTEGER) {
+            return null;
+        }
+        return $map[$ident]['player_id'];
     }
 
     private function processGroupMemberPlayerUpdate(string $objectId, array $data, bool $isResync): void
