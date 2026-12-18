@@ -2,9 +2,10 @@
 
 ## Unreleased
 
+## v2.6.0 — 2026-12-18
+
 - Die eigene HTML-Kachel des Players erscheint ab IP-Symcon 9.1 auch beim Maximieren, statt der Variablenliste der Instanz. Große Kacheln im Querformat zeigen links das Cover und rechts die Bedienelemente mit größeren Schaltflächen sowie zusätzlich dem Album; die Aufteilung passt sich dem Seitenverhältnis an (z. B. PC und iPad); normale und hochkant gestellte Kacheln bleiben unverändert. Unter IP-Symcon 9.1 bleibt das bisherige Verhalten erhalten.
 - Der Player kann die Wiedergabe auf einen anderen Player derselben Connection übertragen: optional über die neue Auswahl „Wiedergabe übertragen nach“ (Checkbox im Player-Formular) oder per Skript mit `MASS_TransferPlayback($InstanceID, $TargetInstanceID)`. Das Ziel übernimmt Warteschlange, Position und Wiedergabeeinstellungen und spielt weiter, wenn die Quelle gerade spielte; die Quelle wird angehalten und geleert. Neu angelegte Player erscheinen sofort in der Auswahl der übrigen Player, umbenannte nach dem nächsten Übernehmen einer Player-Konfiguration oder Neustart. Bestehende Instanzen bleiben unverändert, bis die Option eingeschaltet wird.
-
 - Ist die Bewertung eingeschaltet, bietet die eigene HTML-Kachel im Vollbild neben dem Herz einen Button „Gefällt mir nicht“; erneutes Tippen auf den aktiven Button hebt die Bewertung auf. Die normale Kachel zeigt weiterhin nur das Herz, das dann als „Gefällt mir“ schaltet; auch mit nur eingeschalteter Bewertung erscheint das Herz in der Kachel. Ohne Bewertung bleibt die Kachel unverändert.
 - Ohne Cover, etwa wenn der Player gestoppt ist, zeigt die eigene HTML-Kachel des Players statt einer leeren dunklen Fläche das Music-Assistant-Symbol.
 - Mit eingeschalteter Übertragung bietet die eigene HTML-Kachel im Vollbild neben Playlist und Radio eine dritte Auswahl „Übertragen nach“ mit den übrigen Playern derselben Connection; die normale Kachel bleibt unverändert.
