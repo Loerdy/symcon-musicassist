@@ -1341,13 +1341,14 @@
             const volume = typeof data.volume === "number" && Number.isFinite(data.volume)
                 ? Math.max(0, Math.min(100, Math.round(data.volume)))
                 : 0;
-            // Music Assistant meldet die Gruppe nicht als stumm, wenn alle Mitglieder einzeln stummgeschaltet sind;
-            // die Kachel zeigt sie dann trotzdem als stumm, ein Tippen hebt die Stummschaltung der Gruppe auf.
+            // Der Stumm-Zustand, den Music Assistant für die Gruppe meldet, folgt einzelnen Mitgliedern nicht.
+            // Mit bekannten Mitgliedern gilt die Gruppe deshalb genau dann als stumm, wenn alle Mitglieder stumm sind.
             const memberStates = Array.isArray(data.groupMembers)
                 ? data.groupMembers.filter((member) => member && typeof member.ident === "string" && member.ident !== "")
                 : [];
-            const muted = data.muted === true
-                || (memberStates.length > 0 && memberStates.every((member) => member.muted === true));
+            const muted = memberStates.length > 0
+                ? memberStates.every((member) => member.muted === true)
+                : data.muted === true;
             const shuffle = data.shuffle === true;
             const repeat = ["off", "one", "all"].includes(data.repeat) ? data.repeat : "off";
             const showFavorite = data.showFavorite === true;
