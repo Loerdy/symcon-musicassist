@@ -31,23 +31,6 @@ trait MusicAssistantPlayerTransfer
         }
     }
 
-    // Neue oder geänderte Player erscheinen so auch in der Auswahl der übrigen Player derselben Connection.
-    private function notifyTransferSiblings(): void
-    {
-        if (IPS_GetKernelRunlevel() !== KR_READY) {
-            return;
-        }
-        foreach ($this->transferSiblingInstanceIds() as $instanceId) {
-            try {
-                if (IPS_GetProperty($instanceId, 'ShowTransfer') === true) {
-                    IPS_RequestAction($instanceId, 'RefreshTransferTargets', 0);
-                }
-            } catch (Throwable $e) {
-                $this->SendDebug('Transfer', 'Auswahl von Instanz #' . $instanceId . ' nicht aktualisiert: ' . $e->getMessage(), 0);
-            }
-        }
-    }
-
     private function refreshTransferTargets(): void
     {
         if ($this->ReadPropertyBoolean('ShowTransfer') && @$this->GetIDForIdent('TransferTarget') > 0) {
@@ -101,15 +84,16 @@ trait MusicAssistantPlayerTransfer
     }
 
     /**
+     * Beim Laden oder Aktualisieren der Library ist die Schnittstelle anderer Player ggf. noch nicht verfügbar;
+     * die Auswahl nutzt deshalb nur Instanzliste, Verbindung und Name, nicht deren Eigenschaften.
+     *
      * @return array<int, string> Instanz-ID => Instanzname, nach Namen sortiert
      */
     private function transferTargetOptions(): array
     {
         $options = [];
         foreach ($this->transferSiblingInstanceIds() as $instanceId) {
-            if (trim((string)IPS_GetProperty($instanceId, 'PlayerID')) !== '') {
-                $options[$instanceId] = IPS_GetName($instanceId);
-            }
+            $options[$instanceId] = IPS_GetName($instanceId);
         }
         uasort($options, 'strnatcasecmp');
         return $options;

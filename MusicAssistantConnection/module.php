@@ -504,6 +504,7 @@ class MusicAssistantConnection extends IPSModule
         $playerId = trim($request['PlayerID']);
         if ($command === 'UnregisterPlayer') {
             $this->unregisterPlayer($playerId);
+            $this->notifyPlayersChanged();
             return json_encode(['success' => true]);
         }
 
@@ -516,6 +517,7 @@ class MusicAssistantConnection extends IPSModule
         });
         if ($isNew) {
             $this->SendDebug('Registration', 'Player registriert: ' . $playerId, 0);
+            $this->notifyPlayersChanged();
         }
         if ($this->GetStatus() === 102) {
             $this->startPlayerResync($playerId);
@@ -1665,6 +1667,15 @@ class MusicAssistantConnection extends IPSModule
         if ($removed) {
             $this->SendDebug('Active Queue', 'Queue-Zuordnung entfernt: ' . $playerId, 0);
         }
+    }
+
+    // Die Player bauen daraufhin ihre Auswahl „Übertragen nach“ neu auf, ohne auf andere Instanzen zuzugreifen.
+    private function notifyPlayersChanged(): void
+    {
+        $this->SendDataToChildren(json_encode([
+            'DataID' => self::CONNECTION_EVENT,
+            'Event'  => 'players_changed'
+        ], JSON_THROW_ON_ERROR));
     }
 
     private function unregisterPlayer(string $playerId): void

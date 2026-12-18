@@ -40,7 +40,7 @@ class MusicAssistantPlayerTransferTest extends MusicAssistantTestCase
         $kitchenId = $this->createNamedPlayer($connectionId, 'kitchen', 'Küche');
         $this->assertSame([0 => 'Select player'], $this->options($kitchenId));
 
-        // Das ApplyChanges des neuen Players aktualisiert die Auswahl der übrigen Player derselben Connection.
+        // Die Anmeldung des neuen Players bei der Connection aktualisiert die Auswahl der übrigen Player.
         $officeId = $this->createNamedPlayer($connectionId, 'office', 'Büro', false);
 
         $this->assertSame([0 => 'Select player', $officeId => 'Büro'], $this->options($kitchenId));
@@ -150,8 +150,38 @@ class MusicAssistantPlayerTransferTest extends MusicAssistantTestCase
         $this->assertStringContainsString('Transfer failed', $log);
     }
 
+    public function testDisconnectedPlayerDisappearsAfterUnregistration(): void
+    {
+        $connectionId = $this->createConnection();
+        $kitchenId = $this->createNamedPlayer($connectionId, 'kitchen', 'Küche');
+        $officeId = $this->createNamedPlayer($connectionId, 'office', 'Büro');
+        $this->assertArrayHasKey($officeId, $this->options($kitchenId));
+
+        // Wie beim Löschen oder Umhängen meldet sich der Player bei der Connection ab.
+        IPS_DisconnectInstance($officeId);
+        $this->forwardToConnection($connectionId, ['Command' => 'UnregisterPlayer', 'PlayerID' => 'office']);
+
+        $this->assertSame([0 => 'Select player'], $this->options($kitchenId));
+    }
+
+    public function testRepeatedRegistrationDoesNotNotifyPlayers(): void
+    {
+        $connectionId = $this->createConnection();
+        $this->createNamedPlayer($connectionId, 'kitchen', 'Küche');
+        $debugBefore = count(IPS\DebugServer::getDebugMessages($connectionId));
+
+        $this->forwardToConnection($connectionId, ['Command' => 'RegisterPlayer', 'PlayerID' => 'kitchen']);
+
+        $debug = json_encode(array_slice(IPS\DebugServer::getDebugMessages($connectionId), $debugBefore), JSON_UNESCAPED_UNICODE);
+        $this->assertStringNotContainsString('Player registriert', $debug);
+    }
+
     private function createNamedPlayer(int $connectionId, string $playerId, string $name, bool $showTransfer = true): int
     {
+        // Player melden sich nur bei einer aktiven Connection an; erst dann verteilt sie „players_changed“.
+        if (IPS_GetInstance($connectionId)['InstanceStatus'] !== 102) {
+            $this->authenticate($connectionId);
+        }
         $instanceId = IPS_CreateInstance(self::PLAYER_MODULE_ID);
         IPS_SetName($instanceId, $name);
         IPS_SetProperty($instanceId, 'PlayerID', $playerId);

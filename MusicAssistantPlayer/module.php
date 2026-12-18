@@ -346,7 +346,6 @@ class MusicAssistantPlayer extends IPSModule
 
         $this->maintainPlaybackOptionVariables();
         $this->maintainTransferVariable();
-        $this->notifyTransferSiblings();
         $this->refreshPlaybackOptions();
 
         // Repeat Initialwert
@@ -453,6 +452,10 @@ class MusicAssistantPlayer extends IPSModule
                 }
                 $this->updateVisualization();
             }
+            return '';
+        }
+        if (($packet['Event'] ?? null) === 'players_changed') {
+            $this->refreshTransferTargets();
             return '';
         }
         if (($packet['Event'] ?? null) === 'favorite_updated') {
@@ -777,10 +780,6 @@ class MusicAssistantPlayer extends IPSModule
                 if (@$this->GetIDForIdent('TransferTarget') > 0) {
                     $this->SetValue('TransferTarget', 0);
                 }
-                break;
-
-            case 'RefreshTransferTargets':
-                $this->refreshTransferTargets();
                 break;
 
             case 'Rating':
