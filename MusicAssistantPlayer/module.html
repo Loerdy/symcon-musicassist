@@ -275,10 +275,62 @@
             border-color: var(--accent-color);
         }
 
+        /* Eigene Darstellung mit dicker Spur und großem Griff, damit die Regler per Touch gut greifbar sind.
+           Die Füllung entsteht in WebKit/Blink über den Schatten des Griffs, in Firefox über ::-moz-range-progress. */
         .volume-slider {
+            --slider-height: 1rem;
             width: 100%;
             min-width: 0;
+            height: var(--slider-height);
+            margin: 0;
+            overflow: hidden;
+            border-radius: calc(var(--slider-height) / 2);
+            background: color-mix(in srgb, currentColor 18%, transparent);
+            cursor: pointer;
             accent-color: var(--accent-color);
+            -webkit-appearance: none;
+            appearance: none;
+            touch-action: pan-y;
+        }
+
+        .volume-slider::-webkit-slider-runnable-track {
+            height: 100%;
+            background: transparent;
+        }
+
+        .volume-slider::-webkit-slider-thumb {
+            width: var(--slider-height);
+            height: var(--slider-height);
+            border: 2px solid var(--accent-color);
+            border-radius: 50%;
+            background: #fff;
+            box-shadow: -100vw 0 0 100vw var(--accent-color);
+            -webkit-appearance: none;
+            appearance: none;
+        }
+
+        .volume-slider::-moz-range-track {
+            height: 100%;
+            background: transparent;
+        }
+
+        .volume-slider::-moz-range-progress {
+            height: 100%;
+            background: var(--accent-color);
+        }
+
+        .volume-slider::-moz-range-thumb {
+            box-sizing: border-box;
+            width: var(--slider-height);
+            height: var(--slider-height);
+            border: 2px solid var(--accent-color);
+            border-radius: 50%;
+            background: #fff;
+        }
+
+        .volume-slider:focus-visible {
+            outline: 2px solid var(--accent-color);
+            outline-offset: 2px;
         }
 
         .volume-value {
@@ -580,6 +632,10 @@
             .group-volumes:not([hidden]) {
                 display: grid;
             }
+
+            .volume-slider {
+                --slider-height: 1.25rem;
+            }
         }
 
         /* Vollbild bzw. große Querformat-Kachel: Cover links über die volle Höhe, Bedienelemente rechts. */
@@ -671,6 +727,14 @@
 
             .volume-value {
                 font-size: 0.95rem;
+            }
+
+            .volume-control .volume-slider {
+                --slider-height: clamp(1.5rem, 4cqh, 2rem);
+            }
+
+            .group-volume .volume-slider {
+                --slider-height: clamp(1.35rem, 3.4cqh, 1.7rem);
             }
 
             .media-selectors select {
