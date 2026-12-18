@@ -10,7 +10,7 @@
 - Mit eingeschalteter Übertragung bietet die eigene HTML-Kachel im Vollbild neben Playlist und Radio eine dritte Auswahl „Übertragen nach“ mit den übrigen Playern derselben Connection; die normale Kachel bleibt unverändert.
 - Im Vollbild bietet die eigene HTML-Kachel neben dem Stumm-Button zusätzlich Buttons für Leiser und Lauter; sie wirken wie die bisherigen Variablen „Lautstärke -“ und „Lautstärke +“. Die normale Kachel bleibt unverändert.
 - Im Vollbild haben auch die Lautstärken der Gruppenmitglieder Buttons für Leiser und Lauter; die Schrittweite bestimmt Music Assistant. Das Stopp-Symbol der Kachel ist jetzt eine Grafik und wächst im Vollbild wie die übrigen Symbole mit.
-- Im Vollbild lässt sich jedes Gruppenmitglied einzeln stummschalten; der Button zeigt den von Music Assistant gemeldeten Zustand, auch wenn er in der App geändert wird. Dafür werden keine zusätzlichen Variablen angelegt. Der Stumm-Button der Gruppe folgt dabei den Mitgliedern: Er zeigt stumm, sobald alle Mitglieder stumm sind, und nicht mehr stumm, sobald eines wieder laut ist.
+- Im Vollbild lässt sich jedes Gruppenmitglied einzeln stummschalten; der Button zeigt den von Music Assistant gemeldeten Zustand, auch wenn er in der App geändert wird. Dafür werden keine zusätzlichen Variablen angelegt. Der Stumm-Button der Gruppe folgt dabei den Mitgliedern: Er zeigt stumm, sobald alle Mitglieder stumm sind, und nicht mehr stumm, sobald eines wieder laut ist. Die Buttons stehen dicht neben dem Namen; in einem schmaleren Vollbild (z. B. iPad quer) erhält der Regler jedes Mitglieds eine eigene Zeile über die volle Breite.
 
 ## v2.5.0 — 2026-12-18
 
