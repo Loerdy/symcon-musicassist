@@ -190,8 +190,8 @@ abstract class MusicAssistantTestCase extends TestCase
     {
         $this->receiveFromServer($connectionId, [
             'server_id'                    => 'test-server',
-            'server_version'               => '2.10.8',
-            'schema_version'               => 28,
+            'server_version'               => '2.11.0',
+            'schema_version'               => 133,
             'min_supported_schema_version' => 28
         ]);
     }

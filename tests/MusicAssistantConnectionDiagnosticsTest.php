@@ -19,7 +19,7 @@ class MusicAssistantConnectionDiagnosticsTest extends MusicAssistantTestCase
         $this->assertStringContainsString('Library: ' . $library['version'] . '.' . $library['build'], $report);
         $this->assertStringContainsString('PHP: ' . PHP_VERSION, $report);
         $this->assertStringContainsString('Music Assistant: unknown (no server greeting received)', $report);
-        $this->assertStringContainsString('Tested with Music Assistant: 2.10.9', $report);
+        $this->assertStringContainsString('Tested with Music Assistant: 2.11.0', $report);
         $this->assertStringContainsString('Port 8095, token set', $report);
         $this->assertStringContainsString(sprintf('WebSocket Client #%d: active', $this->webSocketId($connectionId)), $report);
         $this->assertStringContainsString('Player instances: 0', $report);
@@ -32,7 +32,7 @@ class MusicAssistantConnectionDiagnosticsTest extends MusicAssistantTestCase
 
         $report = $this->report($connectionId);
 
-        $this->assertStringContainsString('Music Assistant: 2.10.8 (schema 28)', $report);
+        $this->assertStringContainsString('Music Assistant: 2.11.0 (schema 133)', $report);
         $this->assertStringContainsString(sprintf('Connection #%d: status 102 – Authenticated', $connectionId), $report);
     }
 
