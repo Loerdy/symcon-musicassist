@@ -11,6 +11,9 @@ class MusicAssistantConfigurator extends IPSModule
     private const CONNECTION_MODULE_ID = '{880534D6-998A-704B-DFD1-ABCD3D23B811}';
     private const CONNECTION_REQUEST = '{246666E8-C78A-0E3D-5857-9AB5F5873E2E}';
     private const CONNECTION_EVENT = '{3D0660F0-556B-7070-DA8E-CD7C6D19595C}';
+    // Player-Typen ohne Audiowiedergabe (z. B. WLED-/Lichtsync über Sendspin ab Music Assistant 2.11).
+    // Unbekannte und künftige Typen bleiben gelistet, damit kein Lautsprecher versehentlich verschwindet.
+    private const NON_AUDIO_PLAYER_TYPES = ['visualizer', 'display', 'light', 'controller'];
 
     public function Create(): void
     {
@@ -802,6 +805,10 @@ class MusicAssistantConfigurator extends IPSModule
             $avail    = (bool)($p['available'] ?? false);
 
             $instanceId = $this->findExistingPlayerInstance($playerId, $connectionId);
+            // Bereits angelegte Instanzen bleiben sichtbar, damit sie geöffnet oder gelöscht werden können.
+            if ($instanceId === 0 && in_array($p['type'] ?? null, self::NON_AUDIO_PLAYER_TYPES, true)) {
+                continue;
+            }
             if ($instanceId > 0) {
                 $listedInstanceIds[$instanceId] = true;
             }

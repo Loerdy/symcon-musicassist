@@ -280,18 +280,21 @@ trait MusicAssistantPlayerFavorite
             $state['resolved'] = true;
             return $state;
         }
+        // Ab Music Assistant 2.11 ist der Favorit je Benutzer gespeichert: true (Like), false (Dislike)
+        // oder null (keine Angabe). Nur ein Like gilt als Favorit; ältere Server liefern weiterhin true/false.
+        $favorite = is_array($libraryItem) ? ($libraryItem['favorite'] ?? null) : null;
         if (!is_array($libraryItem)
             || ($libraryItem['media_type'] ?? null) !== 'track'
             || !is_string($libraryItem['item_id'] ?? null)
             || trim($libraryItem['item_id']) === ''
-            || !is_bool($libraryItem['favorite'] ?? null)) {
+            || ($favorite !== null && !is_bool($favorite))) {
             throw new Exception($this->Translate('Music Assistant did not return a complete library track.'));
         }
         $state['library_item_id'] = trim($libraryItem['item_id']);
         $state['library_uri'] = is_string($libraryItem['uri'] ?? null)
             ? trim($libraryItem['uri'])
             : '';
-        $state['favorite'] = $libraryItem['favorite'];
+        $state['favorite'] = $favorite === true;
         $state['resolved'] = true;
         return $state;
     }

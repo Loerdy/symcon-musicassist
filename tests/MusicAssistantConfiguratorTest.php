@@ -44,6 +44,42 @@ class MusicAssistantConfiguratorTest extends MusicAssistantTestCase
         ], $rows[0]['create']);
     }
 
+    // Ab Music Assistant 2.11 meldet players/all auch Licht-, Display- und Visualizer-Clients (z. B. WLED Sync).
+    public function testNonAudioPlayersAreNotOfferedForCreation(): void
+    {
+        $connectionId = $this->createConnection();
+        $configuratorId = $this->createConfigurator($connectionId);
+        $this->simulateHttpResult('players/all', [
+            ['player_id' => 'kitchen', 'name' => 'Küche', 'provider' => 'sonos', 'available' => true, 'type' => 'player'],
+            ['player_id' => 'pair', 'name' => 'Paar', 'provider' => 'sonos', 'available' => true, 'type' => 'stereo_pair'],
+            ['player_id' => 'wled-zone-11988', 'name' => 'WLED Sync', 'provider' => 'sendspin', 'available' => true, 'type' => 'visualizer'],
+            ['player_id' => 'panel', 'name' => 'Display', 'provider' => 'sendspin', 'available' => true, 'type' => 'display'],
+            ['player_id' => 'lamp', 'name' => 'Lampe', 'provider' => 'hue', 'available' => true, 'type' => 'light'],
+            ['player_id' => 'knob', 'name' => 'Drehknopf', 'provider' => 'sendspin', 'available' => true, 'type' => 'controller'],
+            ['player_id' => 'future', 'name' => 'Neu', 'provider' => 'x', 'available' => true, 'type' => 'new_kind']
+        ]);
+
+        $rows = $this->playerRows($this->form($configuratorId));
+
+        $this->assertSame(['kitchen', 'pair', 'future'], array_column($rows, 'player_id'));
+    }
+
+    public function testExistingInstanceOfNonAudioPlayerStaysListed(): void
+    {
+        $connectionId = $this->createConnection();
+        $playerInstanceId = $this->createPlayer($connectionId, 'wled-zone-11988');
+        $configuratorId = $this->createConfigurator($connectionId);
+        $this->simulateHttpResult('players/all', [
+            ['player_id' => 'wled-zone-11988', 'name' => 'WLED Sync', 'provider' => 'sendspin', 'available' => true, 'type' => 'visualizer']
+        ]);
+
+        $rows = $this->playerRows($this->form($configuratorId));
+
+        $this->assertCount(1, $rows);
+        $this->assertSame($playerInstanceId, $rows[0]['instanceID']);
+        $this->assertSame('Existing', $rows[0]['status']);
+    }
+
     public function testExistingPlayerInstanceIsMarked(): void
     {
         $connectionId = $this->createConnection();

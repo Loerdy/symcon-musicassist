@@ -4,6 +4,8 @@
 
 - Die Connection zeigt im neuen Bereich „Diagnose“ einen kopierbaren Bericht mit den Versionen von Library, IP-Symcon, PHP und Music Assistant, dem Verbindungsstatus und den verbundenen Player-Instanzen. Token, Adressen, Player-Namen und Player-IDs sind nicht enthalten, sodass der Bericht gefahrlos im Forum geteilt werden kann.
 - Die Schnellzugriff-Kachel kann optional eine Leiste mit den Buttons Leiser, Stopp und Lauter für den gewählten Player anzeigen. Die Option wird im Formular per Checkbox eingeschaltet; bestehende Instanzen bleiben unverändert.
+- Der Favorit des aktuellen Titels lässt sich mit Music Assistant 2.11 wieder schalten. Seit dieser Version speichert Music Assistant Favoriten je Benutzer und meldet einen Titel ohne Angabe nicht mehr als „kein Favorit“, sondern ohne Wert; der Player brach die Ermittlung deshalb ab und meldete „Der aktuelle Titel konnte nicht eindeutig ermittelt werden“. Ein in Music Assistant als „Gefällt mir nicht“ markierter Titel wird als kein Favorit angezeigt. Favoriten gelten für den Benutzer, zu dem das Token der Connection gehört.
+- Der Configurator bietet Geräte ohne Audiowiedergabe, die Music Assistant ab 2.11 ebenfalls als Player meldet (Lichtsteuerungen wie WLED Sync, Displays, Visualizer und Bedienelemente), nicht mehr zum Anlegen an. Bereits angelegte Instanzen solcher Geräte bleiben in der Liste, damit sie geöffnet oder gelöscht werden können.
 
 ## v2.4.0 — 2026-10-30
 

@@ -112,6 +112,53 @@ class MusicAssistantPlayerTimerTest extends MusicAssistantTestCase
         $this->assertTrue($this->value($playerInstanceId, 'Favorite'));
     }
 
+    // Music Assistant 2.11 speichert Favoriten je Benutzer und liefert ohne Angabe null statt false.
+    public function testUnsetPersonalFavoriteResolvesAndCanBeToggled(): void
+    {
+        [$connectionId, $playerInstanceId] = $this->createActivePlayer(self::PLAYER_ID, ['ShowFavorite' => true]);
+        $this->answerActiveQueue($connectionId, $this->queueItem('item-1', 'sp-1'));
+
+        $this->simulateHttpResult('music/get_library_item', $this->libraryTrack('42', null));
+        IPS_RequestAction($playerInstanceId, 'ResolveFavorite', 0);
+
+        $this->assertFalse($this->value($playerInstanceId, 'Favorite'));
+        $this->assertSame(0, $this->timerInterval($playerInstanceId, 'ResolveFavorite'));
+
+        $this->clearHttpCalls();
+        $this->simulateHttpResult('music/favorites/add_item', null);
+        $this->simulateHttpResult('music/get_library_item', $this->libraryTrack('42', true));
+        IPS_RequestAction($playerInstanceId, 'Favorite', true);
+
+        $this->assertSame(
+            ['command' => 'music/favorites/add_item', 'args' => ['item' => 'spotify://track/sp-1']],
+            $this->httpCalls()[0]
+        );
+        $this->assertTrue($this->value($playerInstanceId, 'Favorite'));
+
+        $this->clearHttpCalls();
+        $this->simulateHttpResult('music/favorites/remove_item', null);
+        $this->simulateHttpResult('music/get_library_item', $this->libraryTrack('42', null));
+        IPS_RequestAction($playerInstanceId, 'Favorite', false);
+
+        $this->assertSame(
+            ['command' => 'music/favorites/remove_item', 'args' => ['media_type' => 'track', 'library_item_id' => '42']],
+            $this->httpCalls()[0]
+        );
+        $this->assertFalse($this->value($playerInstanceId, 'Favorite'));
+    }
+
+    public function testDislikedTrackIsShownAsNoFavorite(): void
+    {
+        [$connectionId, $playerInstanceId] = $this->createActivePlayer(self::PLAYER_ID, ['ShowFavorite' => true]);
+        $this->answerActiveQueue($connectionId, $this->queueItem('item-1', 'sp-1'));
+
+        $this->simulateHttpResult('music/get_library_item', $this->libraryTrack('42', false));
+        IPS_RequestAction($playerInstanceId, 'ResolveFavorite', 0);
+
+        $this->assertFalse($this->value($playerInstanceId, 'Favorite'));
+        $this->assertSame(0, $this->timerInterval($playerInstanceId, 'ResolveFavorite'));
+    }
+
     public function testGroupSnapshotCreatesMemberVolumeVariables(): void
     {
         [$connectionId, $playerInstanceId] = $this->createActivePlayer(self::GROUP_ID, ['ShowGroupMemberVolumes' => true]);
@@ -433,7 +480,7 @@ class MusicAssistantPlayerTimerTest extends MusicAssistantTestCase
         return base64_encode((string)file_get_contents(__DIR__ . '/../MusicAssistantPlayer/default-cover.png'));
     }
 
-    private function libraryTrack(string $itemId, bool $favorite): array
+    private function libraryTrack(string $itemId, ?bool $favorite): array
     {
         return [
             'media_type' => 'track',
