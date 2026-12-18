@@ -31,7 +31,7 @@ trait MusicAssistantPlayerFavorite
         $updateVisualization = false;
         try {
             if ($this->GetStatus() !== IS_ACTIVE
-                || !$this->ReadPropertyBoolean('ShowFavorite')
+                || !$this->favoriteTrackingEnabled()
                 || !$this->HasActiveParent()
                 || trim($this->ReadPropertyString('PlayerID')) !== $job['player_id']) {
                 return;
@@ -45,7 +45,7 @@ trait MusicAssistantPlayerFavorite
                     || $pending['player_id'] !== $job['player_id']
                     || $pending['generation'] !== $job['generation']
                     || $this->GetStatus() !== IS_ACTIVE
-                    || !$this->ReadPropertyBoolean('ShowFavorite')
+                    || !$this->favoriteTrackingEnabled()
                     || !$this->HasActiveParent()
                     || trim($this->ReadPropertyString('PlayerID')) !== $job['player_id']
                     || !$this->favoriteStatesIdentifySameTrack($currentState, $job['state'])) {
@@ -53,7 +53,7 @@ trait MusicAssistantPlayerFavorite
                 }
                 $this->SetBuffer('PendingFavoriteResolution', '{}');
                 $this->writeCurrentFavoriteTrack($resolvedState);
-                $this->updateFavoriteValue($resolvedState['favorite']);
+                $this->applyFavoriteState($resolvedState);
                 return true;
             });
         } catch (Throwable $e) {
@@ -125,21 +125,23 @@ trait MusicAssistantPlayerFavorite
                 'library_item_id' => '',
                 'library_uri'     => '',
                 'favorite'        => false,
+                'disliked'        => false,
                 'resolved'        => false
             ];
             if ($state['source_provider'] === 'library' && is_bool($mediaItem['favorite'] ?? null)) {
                 $state['library_item_id'] = $state['source_item_id'];
                 $state['library_uri'] = $state['source_uri'];
                 $state['favorite'] = $mediaItem['favorite'];
+                $state['disliked'] = !$mediaItem['favorite'];
                 $state['resolved'] = true;
                 $this->invalidatePendingFavoriteResolutionUnlocked();
             } else {
                 $this->writeCurrentFavoriteTrack($state);
-                $this->updateFavoriteValue(false);
+                $this->applyFavoriteState($state);
                 return $this->queueFavoriteResolutionUnlocked($state);
             }
             $this->writeCurrentFavoriteTrack($state);
-            $this->updateFavoriteValue($state['favorite']);
+            $this->applyFavoriteState($state);
             return false;
         });
         if ($schedule) {
@@ -183,13 +185,14 @@ trait MusicAssistantPlayerFavorite
                     $state['library_uri'] = $eventUri;
                 }
                 $state['favorite'] = $data['favorite'];
+                $state['disliked'] = !$data['favorite'];
                 $state['resolved'] = true;
                 $this->invalidatePendingFavoriteResolutionUnlocked();
             } else {
                 return $this->queueFavoriteResolutionUnlocked($state);
             }
             $this->writeCurrentFavoriteTrack($state);
-            $this->updateFavoriteValue($state['favorite']);
+            $this->applyFavoriteState($state);
             return false;
         });
         if ($schedule) {
@@ -251,14 +254,63 @@ trait MusicAssistantPlayerFavorite
         if (!$this->ReadPropertyBoolean('ShowFavorite')) {
             throw new Exception($this->Translate('Favorite control is disabled.'));
         }
+        // Der Schalter nutzt weiterhin add_item/remove_item und bleibt damit auch mit älteren Servern nutzbar.
+        $this->changeCurrentTrackFavoriteState(
+            static function (array $state) use ($favorite): bool {
+                return $state['favorite'] === $favorite;
+            },
+            function (array $state) use ($favorite): void {
+                if ($favorite) {
+                    $this->sendApiRequest('music/favorites/add_item', ['item' => $state['source_uri']]);
+                    return;
+                }
+                if ($state['library_item_id'] === '') {
+                    throw new Exception($this->Translate('The library ID of the current track is not available.'));
+                }
+                $this->sendApiRequest('music/favorites/remove_item', [
+                    'media_type'     => 'track',
+                    'library_item_id' => $state['library_item_id']
+                ]);
+            }
+        );
+    }
+
+    private function setCurrentTrackRating(int $rating): void
+    {
+        if (!$this->ReadPropertyBoolean('ShowRating')) {
+            throw new Exception($this->Translate('Rating control is disabled.'));
+        }
+        if (!array_key_exists($rating, self::RATING_TO_FAVORITE)) {
+            throw new InvalidArgumentException($this->Translate('Invalid rating.'));
+        }
+        // set_item setzt Like (true), Dislike (false) oder keine Angabe (null); verfügbar ab Music Assistant 2.11.
+        $this->changeCurrentTrackFavoriteState(
+            function (array $state) use ($rating): bool {
+                return $this->favoriteStateRating($state) === $rating;
+            },
+            function (array $state) use ($rating): void {
+                $this->sendApiRequest('music/favorites/set_item', [
+                    'item'     => $state['source_uri'],
+                    'favorite' => self::RATING_TO_FAVORITE[$rating]
+                ]);
+            }
+        );
+    }
+
+    /**
+     * @param callable(array): bool $reached Prüft, ob ein Zustand das Ziel bereits erfüllt
+     * @param callable(array): void $send Sendet die Änderung an Music Assistant
+     */
+    private function changeCurrentTrackFavoriteState(callable $reached, callable $send): void
+    {
         $playerId = trim($this->ReadPropertyString('PlayerID'));
-        $snapshot = $this->withFavoriteLock(function () use ($favorite): array {
+        $snapshot = $this->withFavoriteLock(function () use ($reached): array {
             $state = $this->readCurrentFavoriteTrack();
             if ($state === null || !$state['resolved'] || $state['source_uri'] === '') {
                 throw new Exception($this->Translate('The current track could not be identified unambiguously.'));
             }
-            if ($favorite === $state['favorite']) {
-                $this->updateFavoriteValue($state['favorite']);
+            if ($reached($state)) {
+                $this->applyFavoriteState($state);
                 return [];
             }
             return [
@@ -271,20 +323,10 @@ trait MusicAssistantPlayerFavorite
         }
         $state = $snapshot['state'];
 
-        if ($favorite) {
-            $this->sendApiRequest('music/favorites/add_item', ['item' => $state['source_uri']]);
-        } else {
-            if ($state['library_item_id'] === '') {
-                throw new Exception($this->Translate('The library ID of the current track is not available.'));
-            }
-            $this->sendApiRequest('music/favorites/remove_item', [
-                'media_type'     => 'track',
-                'library_item_id' => $state['library_item_id']
-            ]);
-        }
+        $send($state);
 
         $updatedState = $this->resolveFavoriteLibraryState($state);
-        if ($updatedState['favorite'] !== $favorite) {
+        if (!$reached($updatedState)) {
             throw new Exception($this->Translate('The changed favorite status could not be confirmed.'));
         }
         $this->withFavoriteLock(function () use ($playerId, $snapshot, $state, $updatedState): void {
@@ -295,7 +337,7 @@ trait MusicAssistantPlayerFavorite
             }
             $this->invalidatePendingFavoriteResolutionUnlocked();
             $this->writeCurrentFavoriteTrack($updatedState);
-            $this->updateFavoriteValue($updatedState['favorite']);
+            $this->applyFavoriteState($updatedState);
         });
     }
 
@@ -310,6 +352,7 @@ trait MusicAssistantPlayerFavorite
             $state['library_item_id'] = '';
             $state['library_uri'] = '';
             $state['favorite'] = false;
+            $state['disliked'] = false;
             $state['resolved'] = true;
             return $state;
         }
@@ -328,6 +371,7 @@ trait MusicAssistantPlayerFavorite
             ? trim($libraryItem['uri'])
             : '';
         $state['favorite'] = $favorite === true;
+        $state['disliked'] = $favorite === false;
         $state['resolved'] = true;
         return $state;
     }
@@ -435,10 +479,13 @@ trait MusicAssistantPlayerFavorite
             || $state['source_item_id'] === ''
             || $state['source_provider'] === ''
             || !is_bool($state['favorite'] ?? null)
+            || !is_bool($state['disliked'] ?? false)
             || !is_bool($state['resolved'] ?? null)) {
             $this->SendDebug('Favorite', 'Aktuelle Trackkennung ist unvollständig', 0);
             return null;
         }
+        // Vor Einführung der Bewertung gespeicherte Zustände enthalten noch kein Dislike.
+        $state['disliked'] = $state['disliked'] ?? false;
         return $state;
     }
 
@@ -459,6 +506,38 @@ trait MusicAssistantPlayerFavorite
         $this->invalidatePendingFavoriteResolutionUnlocked();
         $this->SetBuffer('CurrentFavoriteTrack', '{}');
         $this->updateFavoriteValue(false);
+        $this->updateRatingValue(self::RATING_NONE);
+    }
+
+    private function favoriteTrackingEnabled(): bool
+    {
+        return $this->ReadPropertyBoolean('ShowFavorite') || $this->ReadPropertyBoolean('ShowRating');
+    }
+
+    private function favoriteStateRating(array $state): int
+    {
+        if ($state['favorite']) {
+            return self::RATING_LIKE;
+        }
+        return ($state['disliked'] ?? false) ? self::RATING_DISLIKE : self::RATING_NONE;
+    }
+
+    // Favorit und Bewertung folgen demselben Zustand; ein noch nicht ermittelter Titel zeigt beides neutral.
+    private function applyFavoriteState(array $state): void
+    {
+        $resolved = $state['resolved'] ?? false;
+        $this->updateFavoriteValue($resolved && $state['favorite']);
+        $this->updateRatingValue($resolved ? $this->favoriteStateRating($state) : self::RATING_NONE);
+    }
+
+    private function updateRatingValue(int $rating): void
+    {
+        $variableId = @$this->GetIDForIdent('Rating');
+        if ($variableId > 0
+            && IPS_VariableExists($variableId)
+            && (int)$this->GetValue('Rating') !== $rating) {
+            $this->SetValue('Rating', $rating);
+        }
     }
 
     private function updateFavoriteValue(bool $favorite): void

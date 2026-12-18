@@ -215,6 +215,150 @@ class MusicAssistantPlayerTimerTest extends MusicAssistantTestCase
         $this->assertTrue($this->value($playerInstanceId, 'Favorite'));
     }
 
+    public function testRatingVariableExistsOnlyWhenEnabled(): void
+    {
+        [, $playerInstanceId] = $this->createActivePlayer(self::PLAYER_ID, ['ShowFavorite' => true]);
+        $this->assertFalse(@IPS_GetObjectIDByIdent('Rating', $playerInstanceId));
+
+        [, $playerInstanceId] = $this->createActivePlayer(self::PLAYER_ID, ['ShowRating' => true]);
+        $this->assertSame(0, $this->value($playerInstanceId, 'Rating'));
+        $this->assertFalse(@IPS_GetObjectIDByIdent('Favorite', $playerInstanceId));
+    }
+
+    /**
+     * @return array<string, array{0: bool|null, 1: int, 2: bool}>
+     */
+    public static function ratingProvider(): array
+    {
+        return [
+            'like'    => [true, 1, true],
+            'dislike' => [false, 2, false],
+            'none'    => [null, 0, false]
+        ];
+    }
+
+    /**
+     * @dataProvider ratingProvider
+     */
+    public function testRatingAndFavoriteFollowResolvedState(?bool $favorite, int $expectedRating, bool $expectedFavorite): void
+    {
+        [$connectionId, $playerInstanceId] = $this->createActivePlayer(
+            self::PLAYER_ID,
+            ['ShowFavorite' => true, 'ShowRating' => true]
+        );
+        $this->answerActiveQueue($connectionId, $this->queueItem('item-1', 'sp-1'));
+
+        $this->simulateHttpResult('music/get_library_item', $this->libraryTrack('42', $favorite));
+        IPS_RequestAction($playerInstanceId, 'ResolveFavorite', 0);
+
+        $this->assertSame($expectedRating, $this->value($playerInstanceId, 'Rating'));
+        $this->assertSame($expectedFavorite, $this->value($playerInstanceId, 'Favorite'));
+    }
+
+    public function testRatingWorksWithoutFavoriteControl(): void
+    {
+        [$connectionId, $playerInstanceId] = $this->createActivePlayer(self::PLAYER_ID, ['ShowRating' => true]);
+        $this->answerActiveQueue($connectionId, $this->queueItem('item-1', 'sp-1'));
+
+        $this->assertSame(100, $this->timerInterval($playerInstanceId, 'ResolveFavorite'));
+        $this->simulateHttpResult('music/get_library_item', $this->libraryTrack('42', false));
+        IPS_RequestAction($playerInstanceId, 'ResolveFavorite', 0);
+
+        $this->assertSame(2, $this->value($playerInstanceId, 'Rating'));
+
+        // Auch ohne Favoriten-Schalter folgt die Bewertung Änderungen aus der App.
+        $this->sendFavoriteUpdated($connectionId, 'library://track/42', '42', true);
+        $this->assertSame(100, $this->timerInterval($playerInstanceId, 'ResolveFavorite'));
+    }
+
+    public function testSettingRatingSendsSetItemAndConfirms(): void
+    {
+        [$connectionId, $playerInstanceId] = $this->createActivePlayer(
+            self::PLAYER_ID,
+            ['ShowFavorite' => true, 'ShowRating' => true]
+        );
+        $this->answerActiveQueue($connectionId, $this->queueItem('item-1', 'sp-1'));
+        $this->simulateHttpResult('music/get_library_item', $this->libraryTrack('42', true));
+        IPS_RequestAction($playerInstanceId, 'ResolveFavorite', 0);
+        $this->clearHttpCalls();
+
+        $this->simulateHttpResult('music/favorites/set_item', null);
+        $this->simulateHttpResult('music/get_library_item', $this->libraryTrack('42', false));
+        IPS_RequestAction($playerInstanceId, 'Rating', 2);
+
+        $this->assertSame(
+            ['command' => 'music/favorites/set_item', 'args' => ['item' => 'spotify://track/sp-1', 'favorite' => false]],
+            $this->httpCalls()[0]
+        );
+        $this->assertSame(2, $this->value($playerInstanceId, 'Rating'));
+        $this->assertFalse($this->value($playerInstanceId, 'Favorite'));
+
+        $this->clearHttpCalls();
+        $this->simulateHttpResult('music/get_library_item', $this->libraryTrack('42', null));
+        IPS_RequestAction($playerInstanceId, 'Rating', 0);
+
+        $this->assertSame(
+            ['command' => 'music/favorites/set_item', 'args' => ['item' => 'spotify://track/sp-1', 'favorite' => null]],
+            $this->httpCalls()[0]
+        );
+        $this->assertSame(0, $this->value($playerInstanceId, 'Rating'));
+    }
+
+    public function testUnconfirmedOrInvalidRatingKeepsState(): void
+    {
+        [$connectionId, $playerInstanceId] = $this->createActivePlayer(self::PLAYER_ID, ['ShowRating' => true]);
+        $this->answerActiveQueue($connectionId, $this->queueItem('item-1', 'sp-1'));
+        $this->simulateHttpResult('music/get_library_item', $this->libraryTrack('42', null));
+        IPS_RequestAction($playerInstanceId, 'ResolveFavorite', 0);
+        $this->clearHttpCalls();
+
+        IPS_RequestAction($playerInstanceId, 'Rating', 5);
+        $this->assertSame([], $this->httpCalls());
+
+        // Music Assistant bestätigt die Änderung nicht (z. B. älterer Server ohne Dislike).
+        $this->simulateHttpResult('music/favorites/set_item', null);
+        IPS_RequestAction($playerInstanceId, 'Rating', 2);
+
+        $this->assertSame(0, $this->value($playerInstanceId, 'Rating'));
+    }
+
+    public function testEnablingRatingShowsKnownStateImmediately(): void
+    {
+        [$connectionId, $playerInstanceId] = $this->createActivePlayer(self::PLAYER_ID, ['ShowFavorite' => true]);
+        $this->answerActiveQueue($connectionId, $this->queueItem('item-1', 'sp-1'));
+        $this->simulateHttpResult('music/get_library_item', $this->libraryTrack('42', false));
+        IPS_RequestAction($playerInstanceId, 'ResolveFavorite', 0);
+        $this->clearHttpCalls();
+
+        IPS_SetProperty($playerInstanceId, 'ShowRating', true);
+        IPS_ApplyChanges($playerInstanceId);
+
+        $this->assertSame(2, $this->value($playerInstanceId, 'Rating'));
+        $this->assertSame([], array_filter($this->httpCalls(), static function (array $call): bool {
+            return $call['command'] === 'music/get_library_item';
+        }));
+    }
+
+    public function testFavoriteSwitchTurnsDislikeIntoLike(): void
+    {
+        [$connectionId, $playerInstanceId] = $this->createActivePlayer(
+            self::PLAYER_ID,
+            ['ShowFavorite' => true, 'ShowRating' => true]
+        );
+        $this->answerActiveQueue($connectionId, $this->queueItem('item-1', 'sp-1'));
+        $this->simulateHttpResult('music/get_library_item', $this->libraryTrack('42', false));
+        IPS_RequestAction($playerInstanceId, 'ResolveFavorite', 0);
+        $this->clearHttpCalls();
+
+        $this->simulateHttpResult('music/favorites/add_item', null);
+        $this->simulateHttpResult('music/get_library_item', $this->libraryTrack('42', true));
+        IPS_RequestAction($playerInstanceId, 'Favorite', true);
+
+        $this->assertSame('music/favorites/add_item', $this->httpCalls()[0]['command']);
+        $this->assertTrue($this->value($playerInstanceId, 'Favorite'));
+        $this->assertSame(1, $this->value($playerInstanceId, 'Rating'));
+    }
+
     public function testGroupSnapshotCreatesMemberVolumeVariables(): void
     {
         [$connectionId, $playerInstanceId] = $this->createActivePlayer(self::GROUP_ID, ['ShowGroupMemberVolumes' => true]);

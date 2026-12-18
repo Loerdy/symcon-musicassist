@@ -92,6 +92,7 @@ Eine `MusicAssistant Shortcut`-Instanz (Schnellzugriff) stellt eine Kachel mit e
 - Repeat mit `off`, `one` und `all`
 - optional: Sleep-Timer mit 15, 30, 45, 60, 90 oder 120 Minuten oder bis zum Ende des aktuellen Titels (ab Music Assistant 2.11) und Anzeige der Endzeit; auch in der Music-Assistant-App gesetzte Timer werden angezeigt
 - optional: Crossfade und Autoplay der aktuellen Warteschlange ein- und ausschalten
+- optional: Bewertung des aktuellen Titels mit „Keine“, „Gefällt mir“ oder „Gefällt mir nicht“ (ab Music Assistant 2.11), unabhängig vom Favoriten-Schalter oder zusammen mit ihm; sie gilt für den Benutzer des Tokens und folgt Änderungen in der Music-Assistant-App
 - die eigene HTML-Kachel zeigt die aktivierten Optionen als zweite Schalterzeile; die Endzeit des Sleep-Timers steht hinter dem Wiedergabestatus
 - Wiedergabe synchronisierter Playlists
 - Wiedergabe synchronisierter Radiosender
@@ -333,6 +334,7 @@ A `MusicAssistant Shortcut` instance provides a tile with one or more buttons. T
 - repeat modes `off`, `one`, and `all`
 - optional: sleep timer with 15, 30, 45, 60, 90, or 120 minutes or until the end of the current track (Music Assistant 2.11 or later) and display of the end time; timers set in the Music Assistant app are shown as well
 - optional: switch crossfade and autoplay of the current queue on and off
+- optional: rating of the current track with "None", "Like" or "Dislike" (Music Assistant 2.11 or later), on its own or together with the favorite switch; it applies to the user of the token and follows changes in the Music Assistant app
 - the custom HTML tile shows the enabled options as a second row of buttons; the sleep timer end appears next to the playback status
 - playback of synchronized playlists
 - playback of synchronized radio stations

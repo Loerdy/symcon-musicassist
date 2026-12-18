@@ -53,7 +53,8 @@ class MusicAssistantConnection extends IPSModule
         'music/radios/library_items',
         'music/get_library_item',
         'music/favorites/add_item',
-        'music/favorites/remove_item'
+        'music/favorites/remove_item',
+        'music/favorites/set_item'
     ];
 
     public function Create(): void

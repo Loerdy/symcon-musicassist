@@ -30,6 +30,11 @@ class MusicAssistantPlayer extends IPSModule
     private const SLEEP_TIMER_MINUTES = [15, 30, 45, 60, 90, 120];
     // Auswahlwert für „Ende des Titels“; liegt zwischen „Aus“ (0) und der kürzesten Dauer.
     private const SLEEP_TIMER_END_OF_ITEM = 1;
+    private const RATING_NONE = 0;
+    private const RATING_LIKE = 1;
+    private const RATING_DISLIKE = 2;
+    // Bewertung => Wert für music/favorites/set_item (null hebt Like und Dislike auf).
+    private const RATING_TO_FAVORITE = [0 => null, 1 => true, 2 => false];
     private const COVER_SEMAPHORE_TIMEOUT = 5000;
     private const GROUP_MEMBER_VOLUME_SEMAPHORE_TIMEOUT = 40000;
     private const GROUP_MEMBER_REMOVAL_CONFIRMATION_DELAY = 1500;
@@ -46,6 +51,7 @@ class MusicAssistantPlayer extends IPSModule
         $this->RegisterPropertyString('PlayerID', '');
         $this->RegisterPropertyBoolean('ShowGroupMemberVolumes', false);
         $this->RegisterPropertyBoolean('ShowFavorite', false);
+        $this->RegisterPropertyBoolean('ShowRating', false);
         $this->RegisterPropertyBoolean('EnableCustomTile', false);
         $this->RegisterPropertyBoolean('ShowSleepTimer', false);
         $this->RegisterPropertyBoolean('ShowQueueOptions', false);
@@ -283,8 +289,41 @@ class MusicAssistantPlayer extends IPSModule
                 IPS_SetIcon($favoriteId, 'heart');
             }
             $this->EnableAction('Favorite');
-        } else {
+        }
+        $showRating = $this->ReadPropertyBoolean('ShowRating');
+        $this->MaintainVariable(
+            'Rating',
+            $this->Translate('Rating'),
+            VARIABLETYPE_INTEGER,
+            [
+                'PRESENTATION' => VARIABLE_PRESENTATION_ENUMERATION,
+                'ICON'         => 'thumbs-up',
+                'OPTIONS'      => json_encode([
+                    ['Value' => self::RATING_NONE, 'Caption' => $this->Translate('None')],
+                    ['Value' => self::RATING_LIKE, 'Caption' => $this->Translate('Like')],
+                    ['Value' => self::RATING_DISLIKE, 'Caption' => $this->Translate('Dislike')]
+                ], JSON_THROW_ON_ERROR)
+            ],
+            141,
+            $showRating
+        );
+        if ($showRating) {
+            $this->EnableAction('Rating');
+        }
+        if (!$this->favoriteTrackingEnabled()) {
             $this->clearCurrentFavoriteTrack();
+        } else {
+            // Eine neu eingeschaltete Variable zeigt den bereits ermittelten Stand sofort.
+            try {
+                $this->withFavoriteLock(function (): void {
+                    $state = $this->readCurrentFavoriteTrack();
+                    if ($state !== null) {
+                        $this->applyFavoriteState($state);
+                    }
+                });
+            } catch (Throwable $e) {
+                $this->SendDebug('Favorite', 'Bekannter Stand konnte nicht übernommen werden: ' . $e->getMessage(), 0);
+            }
         }
         $this->ensureCoverMedia();
         $this->migrateCoverVisibility();
@@ -343,6 +382,11 @@ class MusicAssistantPlayer extends IPSModule
                 ],
                 [
                     'type' => 'CheckBox',
+                    'name' => 'ShowRating',
+                    'caption' => 'Show rating (like/dislike) for the current track (Music Assistant 2.11 or later)'
+                ],
+                [
+                    'type' => 'CheckBox',
                     'name' => 'ShowSleepTimer',
                     'caption' => 'Show sleep timer'
                 ],
@@ -384,7 +428,7 @@ class MusicAssistantPlayer extends IPSModule
             return '';
         }
         if (($packet['Event'] ?? null) === 'media_item_updated') {
-            if ($this->ReadPropertyBoolean('ShowFavorite')) {
+            if ($this->favoriteTrackingEnabled()) {
                 try {
                     $this->processFavoriteMediaItemUpdate($packet);
                 } catch (Throwable $e) {
@@ -395,7 +439,7 @@ class MusicAssistantPlayer extends IPSModule
             return '';
         }
         if (($packet['Event'] ?? null) === 'favorite_updated') {
-            if ($this->ReadPropertyBoolean('ShowFavorite')) {
+            if ($this->favoriteTrackingEnabled()) {
                 try {
                     $this->processFavoriteUpdated($packet);
                 } catch (Throwable $e) {
@@ -422,7 +466,7 @@ class MusicAssistantPlayer extends IPSModule
                         $this->SendDebug('queue_updated', 'Metadaten aktualisiert', 0);
                     }
                 }
-                if ($this->ReadPropertyBoolean('ShowFavorite') && ($isIdle || $hasCurrentItem)) {
+                if ($this->favoriteTrackingEnabled() && ($isIdle || $hasCurrentItem)) {
                     try {
                         $this->updateFavoriteFromQueueItem($isIdle ? null : $data['current_item']);
                     } catch (Throwable $e) {
@@ -700,6 +744,16 @@ class MusicAssistantPlayer extends IPSModule
                 } catch (Throwable $e) {
                     $this->SendDebug('Favorite failed', $e->getMessage(), 0);
                     $this->LogMessage(sprintf($this->Translate('Favorite failed: %s'), $e->getMessage()), KL_ERROR);
+                }
+                break;
+
+            case 'Rating':
+                try {
+                    $this->setCurrentTrackRating((int)$Value);
+                    $this->updateVisualization();
+                } catch (Throwable $e) {
+                    $this->SendDebug('Rating failed', $e->getMessage(), 0);
+                    $this->LogMessage(sprintf($this->Translate('Rating failed: %s'), $e->getMessage()), KL_ERROR);
                 }
                 break;
 
