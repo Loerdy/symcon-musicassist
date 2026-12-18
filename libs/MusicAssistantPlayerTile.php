@@ -82,6 +82,7 @@ trait MusicAssistantPlayerTile
         $state = [
             'title'       => $this->readVisualizationString('NowTitle'),
             'artist'      => $this->readVisualizationString('NowArtist'),
+            'album'       => $this->readVisualizationString('NowAlbum'),
             'status'      => $states[$transport] ?? 'unknown',
             'volume'      => $volume,
             'muted'       => $muted,

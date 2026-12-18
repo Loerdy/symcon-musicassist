@@ -391,6 +391,14 @@ class MusicAssistantPlayerPlaybackOptionsTest extends MusicAssistantTestCase
         $this->assertSame(1, IPS_GetInstance($playerInstanceId)['InstanceVisualizationType']);
     }
 
+    public function testTileStateContainsAlbum(): void
+    {
+        [, $playerInstanceId] = $this->createActivePlayer([]);
+        SetValue(IPS_GetObjectIDByIdent('NowAlbum', $playerInstanceId), 'White Devil Armory');
+
+        $this->assertSame('White Devil Armory', $this->tileState($playerInstanceId)['album']);
+    }
+
     public function testTileShowsNoEndWithoutTimer(): void
     {
         [, $playerInstanceId] = $this->createActivePlayer(['ShowSleepTimer' => true]);

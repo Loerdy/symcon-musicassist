@@ -137,7 +137,8 @@
         }
 
         .title,
-        .artist {
+        .artist,
+        .album {
             overflow: hidden;
             text-overflow: ellipsis;
             white-space: nowrap;
@@ -155,6 +156,12 @@
             margin-top: clamp(0.15rem, 0.8cqh, 0.35rem);
             font-size: clamp(0.78rem, 3.8cqi, 1rem);
             opacity: 0.72;
+        }
+
+        /* Das Album erscheint nur im Vollbild, wo genug Platz für eine dritte Zeile ist. */
+        .album {
+            display: none;
+            opacity: 0.62;
         }
 
         .status {
@@ -580,7 +587,8 @@
             .player {
                 --fullscreen-padding: clamp(24px, 4cqh, 48px);
                 --fullscreen-control: clamp(2.4rem, 6.5cqh, 3.2rem);
-                grid-template-columns: min(46cqi, calc(100cqh - 2 * var(--fullscreen-padding))) minmax(0, 1fr);
+                /* Querformat 16:9: die Höhe begrenzt das Cover; 4:3 (iPad): die halbe Breite. */
+                grid-template-columns: min(50cqi, calc(100cqh - 2 * var(--fullscreen-padding))) minmax(0, 1fr);
                 gap: clamp(32px, 4cqi, 72px);
                 align-items: center;
                 height: 100cqh;
@@ -598,8 +606,9 @@
             }
 
             .details {
+                justify-self: center;
                 width: 100%;
-                max-width: 680px;
+                max-width: 720px;
                 max-height: calc(100cqh - 2 * var(--fullscreen-padding));
                 overflow-y: auto;
             }
@@ -608,9 +617,19 @@
                 font-size: clamp(1.6rem, 4.2cqh, 2.6rem);
             }
 
-            .artist {
+            .artist,
+            .album {
                 margin-top: 0.2rem;
                 font-size: clamp(1.1rem, 2.6cqh, 1.6rem);
+            }
+
+            .album:not([hidden]) {
+                display: block;
+                font-size: clamp(0.95rem, 2.2cqh, 1.35rem);
+            }
+
+            .status {
+                margin-top: clamp(0.5rem, 2cqh, 1.1rem);
             }
 
             .status {
@@ -621,7 +640,7 @@
             .mode-controls,
             .media-selectors {
                 gap: 0.6rem;
-                margin-top: clamp(0.6rem, 2cqh, 1.1rem);
+                margin-top: clamp(0.7rem, 2.4cqh, 1.4rem);
             }
 
             .transport button,
@@ -641,7 +660,7 @@
             .volume-control {
                 grid-template-columns: var(--fullscreen-control) minmax(0, 1fr) 3.4rem;
                 gap: 0.8rem;
-                margin-top: clamp(0.6rem, 2cqh, 1.1rem);
+                margin-top: clamp(0.7rem, 2.4cqh, 1.4rem);
             }
 
             .mute-button {
@@ -660,6 +679,17 @@
                 font-size: 0.95rem;
             }
 
+            .group-volumes:not([hidden]) {
+                gap: clamp(0.45rem, 1.4cqh, 0.8rem);
+                margin-top: clamp(0.9rem, 2.8cqh, 1.6rem);
+            }
+
+            /* Schmale Namensspalte; der Prozentwert fluchtet mit der Hauptlautstärke darüber. */
+            .group-volume {
+                grid-template-columns: minmax(5rem, 9rem) minmax(0, 1fr) 3.4rem;
+                gap: 0.8rem;
+            }
+
             .group-volume-name,
             .group-volume-value {
                 font-size: 0.9rem;
@@ -674,6 +704,7 @@
         <section class="details">
             <div class="title" id="title">No title</div>
             <div class="artist" id="artist">–</div>
+            <div class="album" id="album" hidden></div>
             <div class="status">
                 <span class="status-dot" aria-hidden="true"></span>
                 <span id="status">Unknown</span>
@@ -1142,6 +1173,7 @@
 
             const title = typeof data.title === "string" ? data.title : "";
             const artist = typeof data.artist === "string" ? data.artist : "";
+            const album = typeof data.album === "string" ? data.album : "";
             const status = Object.prototype.hasOwnProperty.call(statusLabels, data.status)
                 ? data.status
                 : "unknown";
@@ -1172,6 +1204,8 @@
 
             document.getElementById("title").textContent = title || translate("No title");
             document.getElementById("artist").textContent = artist || "–";
+            document.getElementById("album").textContent = album;
+            document.getElementById("album").hidden = album === "";
             document.getElementById("status").textContent = statusLabels[status];
             document.getElementById("player").dataset.status = status;
 
