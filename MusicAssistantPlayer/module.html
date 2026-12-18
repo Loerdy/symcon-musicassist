@@ -344,13 +344,19 @@
             border-color: var(--accent-color);
         }
 
-        #favorite[aria-pressed="true"] {
+        #dislike {
+            display: none;
+        }
+
+        #favorite[aria-pressed="true"],
+        #dislike[aria-pressed="true"] {
             color: var(--accent-color);
             border-color: var(--accent-color);
             box-shadow: 0 0 0.65rem color-mix(in srgb, var(--accent-color) 35%, transparent);
         }
 
-        #favorite[aria-pressed="true"] svg {
+        #favorite[aria-pressed="true"] svg,
+        #dislike[aria-pressed="true"] svg {
             fill: currentColor;
         }
 
@@ -673,6 +679,15 @@
                 font-size: 0.95rem;
             }
 
+            /* Im Vollbild ergänzt „Gefällt mir nicht“ das Herz zu Gefällt mir / Gefällt mir nicht / keine Bewertung. */
+            .mode-controls[data-rating="true"] {
+                grid-template-columns: repeat(4, minmax(0, 1fr));
+            }
+
+            #dislike:not([hidden]) {
+                display: block;
+            }
+
             .media-selectors select {
                 height: var(--fullscreen-control);
                 border-radius: 0.8rem;
@@ -721,10 +736,11 @@
                 <input class="volume-slider" id="volume" type="range" min="0" max="100" step="1" value="0" aria-label="Volume">
                 <output class="volume-value" id="volume-value" for="volume">0 %</output>
             </div>
-            <div class="mode-controls">
+            <div class="mode-controls" id="mode-controls">
                 <button type="button" id="shuffle" title="Shuffle" aria-label="Shuffle" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h3c5 0 7 12 12 12h3"/><path d="m18 15 3 3-3 3"/><path d="M3 18h3c2.1 0 3.6-2.1 5-4.5"/><path d="M13 9.5C14.4 7.4 15.9 6 18 6h3"/><path d="m18 3 3 3-3 3"/></svg></button>
                 <button type="button" id="repeat" title="Repeat off" aria-label="Repeat off" data-repeat="off"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m17 2 4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="m7 22-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/><path class="repeat-one" d="M12 10v4M10.8 11.2 12 10"/></svg></button>
                 <button type="button" id="favorite" title="Favorite" aria-label="Favorite" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0l-1 1-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8Z"/></svg></button>
+                <button type="button" id="dislike" title="Dislike" aria-label="Dislike" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 14V2"/><path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"/></svg></button>
             </div>
             <div class="mode-controls playback-options" id="playback-options" hidden>
                 <button type="button" id="crossfade" title="Crossfade" aria-label="Crossfade" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7c6 0 12 10 18 10"/><path d="M3 17c6 0 12-10 18-10"/></svg></button>
@@ -760,6 +776,8 @@
         document.getElementById("shuffle").setAttribute("aria-label", translate("Shuffle"));
         document.getElementById("favorite").title = translate("Favorite");
         document.getElementById("favorite").setAttribute("aria-label", translate("Favorite"));
+        document.getElementById("dislike").title = translate("Dislike");
+        document.getElementById("dislike").setAttribute("aria-label", translate("Dislike"));
         document.getElementById("crossfade").title = translate("Crossfade");
         document.getElementById("crossfade").setAttribute("aria-label", translate("Crossfade"));
         document.getElementById("autoplay").title = translate("Autoplay");
@@ -1184,7 +1202,9 @@
             const shuffle = data.shuffle === true;
             const repeat = ["off", "one", "all"].includes(data.repeat) ? data.repeat : "off";
             const showFavorite = data.showFavorite === true;
-            const favorite = data.favorite === true;
+            const showRating = data.showRating === true;
+            const rating = showRating && [0, 1, 2].includes(data.rating) ? data.rating : 0;
+            const favorite = showRating ? rating === 1 : data.favorite === true;
             const showSleepTimer = data.showSleepTimer === true;
             const sleepTimer = showSleepTimer && Number.isInteger(data.sleepTimer) && data.sleepTimer > 0
                 ? data.sleepTimer
@@ -1260,8 +1280,12 @@
             repeatButton.setAttribute("aria-label", repeatButton.title);
 
             const favoriteButton = document.getElementById("favorite");
-            favoriteButton.hidden = !showFavorite;
+            favoriteButton.hidden = !showFavorite && !showRating;
             favoriteButton.setAttribute("aria-pressed", String(favorite));
+            const dislikeButton = document.getElementById("dislike");
+            dislikeButton.hidden = !showRating;
+            dislikeButton.setAttribute("aria-pressed", String(rating === 2));
+            document.getElementById("mode-controls").dataset.rating = String(showRating);
 
             document.getElementById("playback-options").hidden = !showSleepTimer && !showQueueOptions;
             const crossfadeButton = document.getElementById("crossfade");
@@ -1405,7 +1429,18 @@
         });
         document.getElementById("favorite").addEventListener("click", (event) => {
             if (!event.currentTarget.hidden) {
-                requestAction("Favorite", event.currentTarget.getAttribute("aria-pressed") !== "true");
+                const pressed = event.currentTarget.getAttribute("aria-pressed") === "true";
+                // Mit Bewertung schaltet das Herz zwischen „Gefällt mir“ und keiner Bewertung.
+                if (!document.getElementById("dislike").hidden) {
+                    requestAction("Rating", pressed ? 0 : 1);
+                } else {
+                    requestAction("Favorite", !pressed);
+                }
+            }
+        });
+        document.getElementById("dislike").addEventListener("click", (event) => {
+            if (!event.currentTarget.hidden) {
+                requestAction("Rating", event.currentTarget.getAttribute("aria-pressed") === "true" ? 0 : 2);
             }
         });
         ["crossfade", "autoplay"].forEach((id) => {

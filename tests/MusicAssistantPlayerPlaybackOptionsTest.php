@@ -399,6 +399,27 @@ class MusicAssistantPlayerPlaybackOptionsTest extends MusicAssistantTestCase
         $this->assertSame('White Devil Armory', $this->tileState($playerInstanceId)['album']);
     }
 
+    public function testTileStateContainsRatingOnlyWhenEnabled(): void
+    {
+        [, $playerInstanceId] = $this->createActivePlayer(['ShowFavorite' => true]);
+
+        $state = $this->tileState($playerInstanceId);
+
+        $this->assertFalse($state['showRating']);
+        $this->assertSame(0, $state['rating']);
+    }
+
+    public function testTileStateContainsCurrentRating(): void
+    {
+        [, $playerInstanceId] = $this->createActivePlayer(['ShowRating' => true]);
+        SetValue(IPS_GetObjectIDByIdent('Rating', $playerInstanceId), 2);
+
+        $state = $this->tileState($playerInstanceId);
+
+        $this->assertTrue($state['showRating']);
+        $this->assertSame(2, $state['rating']);
+    }
+
     public function testTileShowsNoEndWithoutTimer(): void
     {
         [, $playerInstanceId] = $this->createActivePlayer(['ShowSleepTimer' => true]);

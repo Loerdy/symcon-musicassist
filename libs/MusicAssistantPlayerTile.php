@@ -73,6 +73,14 @@ trait MusicAssistantPlayerTile
         $favorite = $showFavorite && @$this->GetIDForIdent('Favorite') > 0
             ? (bool)$this->GetValue('Favorite')
             : false;
+        // Mit Bewertung zeigt die Kachel das Herz als „Gefällt mir“ und im Vollbild zusätzlich „Gefällt mir nicht“.
+        $showRating = $this->ReadPropertyBoolean('ShowRating');
+        $rating = $showRating && @$this->GetIDForIdent('Rating') > 0
+            ? (int)$this->GetValue('Rating')
+            : self::RATING_NONE;
+        if (!array_key_exists($rating, self::RATING_TO_FAVORITE)) {
+            $rating = self::RATING_NONE;
+        }
         $playlistSelection = $this->readVisualizationSelection('Playlist');
         $radioSelection = $this->readVisualizationSelection('Radio');
         $playlists = $this->buildVisualizationSelectionOptions('Playlist', 'PlaylistProfile');
@@ -90,6 +98,8 @@ trait MusicAssistantPlayerTile
             'repeat'      => $repeat,
             'showFavorite' => $showFavorite,
             'favorite'    => $favorite,
+            'showRating'  => $showRating,
+            'rating'      => $rating,
             'playlistSelection' => $playlistSelection,
             'radioSelection' => $radioSelection,
             'playlistSelectionRevision' => (int)$this->GetBuffer('PlaylistSelectionRevision'),
