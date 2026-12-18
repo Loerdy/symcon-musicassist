@@ -331,11 +331,15 @@ trait MusicAssistantPlayerFavorite
         }
         $this->withFavoriteLock(function () use ($playerId, $snapshot, $state, $updatedState): void {
             if (trim($this->ReadPropertyString('PlayerID')) !== $playerId
-                || (int)$this->GetBuffer('FavoriteResolutionGeneration') !== $snapshot['generation']
                 || !$this->favoriteStatesIdentifySameTrack($this->readCurrentFavoriteTrack(), $state)) {
                 throw new Exception($this->Translate('The current track changed while updating the favorite status.'));
             }
-            $this->invalidatePendingFavoriteResolutionUnlocked();
+            // Music Assistant meldet die eigene Änderung per favorite_updated, oft noch vor der HTTP-Antwort; das plant
+            // eine neue Abfrage ein. Bei gleichem Titel bleibt sie bestehen, damit auch eine parallele Änderung in der
+            // App erfasst wird; ohne Zwischenereignis ist der bestätigte Stand aktuell.
+            if ((int)$this->GetBuffer('FavoriteResolutionGeneration') === $snapshot['generation']) {
+                $this->invalidatePendingFavoriteResolutionUnlocked();
+            }
             $this->writeCurrentFavoriteTrack($updatedState);
             $this->applyFavoriteState($updatedState);
         });

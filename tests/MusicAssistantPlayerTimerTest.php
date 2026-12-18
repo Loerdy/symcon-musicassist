@@ -322,6 +322,63 @@ class MusicAssistantPlayerTimerTest extends MusicAssistantTestCase
         $this->assertSame(0, $this->value($playerInstanceId, 'Rating'));
     }
 
+    /**
+     * @return array<string, array{0: string, 1: string, 2: bool|int}>
+     */
+    public static function ownChangeProvider(): array
+    {
+        return [
+            'rating'   => ['Rating', 'music/favorites/set_item', 2],
+            'favorite' => ['Favorite', 'music/favorites/add_item', true]
+        ];
+    }
+
+    /**
+     * Music Assistant meldet die eigene Änderung per favorite_updated, bevor die HTTP-Antwort eintrifft.
+     *
+     * @dataProvider ownChangeProvider
+     */
+    public function testOwnChangeEchoedDuringRequestIsNoTrackChange(string $ident, string $command, bool|int $value): void
+    {
+        [$connectionId, $playerInstanceId] = $this->createActivePlayer(
+            self::PLAYER_ID,
+            ['ShowFavorite' => true, 'ShowRating' => true]
+        );
+        $this->answerActiveQueue($connectionId, $this->queueItem('item-1', 'sp-1'));
+        $this->simulateHttpResult('music/get_library_item', $this->libraryTrack('42', null));
+        IPS_RequestAction($playerInstanceId, 'ResolveFavorite', 0);
+
+        $echo = $value === true;
+        $this->simulateHttpResultDuring($command, function () use ($connectionId, $echo): void {
+            $this->sendFavoriteUpdated($connectionId, 'library://track/42', '42', $echo);
+        }, null);
+        $this->simulateHttpResult('music/get_library_item', $this->libraryTrack('42', $echo));
+        IPS_RequestAction($playerInstanceId, $ident, $value);
+
+        $this->assertSame($value, $this->value($playerInstanceId, $ident));
+        // Die durch das Ereignis eingeplante Abfrage bleibt bestehen und bestätigt den Stand erneut.
+        $this->assertSame(100, $this->timerInterval($playerInstanceId, 'ResolveFavorite'));
+        IPS_RequestAction($playerInstanceId, 'ResolveFavorite', 0);
+        $this->assertSame($value, $this->value($playerInstanceId, $ident));
+    }
+
+    public function testTrackChangeDuringRatingChangeIsReported(): void
+    {
+        [$connectionId, $playerInstanceId] = $this->createActivePlayer(self::PLAYER_ID, ['ShowRating' => true]);
+        $this->answerActiveQueue($connectionId, $this->queueItem('item-1', 'sp-1'));
+        $this->simulateHttpResult('music/get_library_item', $this->libraryTrack('42', null));
+        IPS_RequestAction($playerInstanceId, 'ResolveFavorite', 0);
+
+        $this->simulateHttpResultDuring('music/favorites/set_item', function () use ($connectionId): void {
+            $this->sendQueueUpdated($connectionId, ['state' => 'playing', 'current_item' => $this->queueItem('item-2', 'sp-2')]);
+        }, null);
+        $this->simulateHttpResult('music/get_library_item', $this->libraryTrack('42', false));
+        IPS_RequestAction($playerInstanceId, 'Rating', 2);
+
+        // Der Stand des alten Titels wird nicht auf den neuen übertragen.
+        $this->assertSame(0, $this->value($playerInstanceId, 'Rating'));
+    }
+
     public function testEnablingRatingShowsKnownStateImmediately(): void
     {
         [$connectionId, $playerInstanceId] = $this->createActivePlayer(self::PLAYER_ID, ['ShowFavorite' => true]);
