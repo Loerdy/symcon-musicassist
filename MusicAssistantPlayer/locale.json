@@ -78,6 +78,7 @@
             "Show transfer of the playback to another player": "Übertragen der Wiedergabe auf einen anderen Player anzeigen",
             "Transfer playback to": "Wiedergabe übertragen nach",
             "Select player": "Player wählen",
+            "Transfer to": "Übertragen nach",
             "Transfer failed: %s": "Übertragung fehlgeschlagen: %s",
             "Source and target play the same queue.": "Quelle und Ziel spielen dieselbe Warteschlange.",
             "The transfer target is this player itself.": "Das Ziel der Übertragung ist dieser Player selbst.",

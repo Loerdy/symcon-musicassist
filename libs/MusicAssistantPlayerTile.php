@@ -86,6 +86,14 @@ trait MusicAssistantPlayerTile
         $playlists = $this->buildVisualizationSelectionOptions('Playlist', 'PlaylistProfile');
         $radios = $this->buildVisualizationSelectionOptions('Radio', 'RadioProfile');
         $groupMembers = $this->buildVisualizationGroupMembers();
+        // Nur Namen und Instanz-IDs der übrigen Player, damit auch beim Laden der Library nichts fehlschlägt.
+        $showTransfer = $this->ReadPropertyBoolean('ShowTransfer');
+        $transferTargets = [];
+        if ($showTransfer) {
+            foreach ($this->transferTargetOptions() as $instanceId => $name) {
+                $transferTargets[] = ['value' => $instanceId, 'label' => $name];
+            }
+        }
 
         $state = [
             'title'       => $this->readVisualizationString('NowTitle'),
@@ -106,7 +114,9 @@ trait MusicAssistantPlayerTile
             'radioSelectionRevision' => (int)$this->GetBuffer('RadioSelectionRevision'),
             'playlists'   => $playlists,
             'radios'      => $radios,
-            'groupMembers' => $groupMembers
+            'groupMembers' => $groupMembers,
+            'showTransfer' => $showTransfer,
+            'transferTargets' => $transferTargets
         ] + $this->buildVisualizationPlaybackOptions();
         if ($includeCover) {
             $state['cover'] = $this->readVisualizationCover();

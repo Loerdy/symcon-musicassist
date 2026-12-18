@@ -46,6 +46,30 @@ class MusicAssistantPlayerTransferTest extends MusicAssistantTestCase
         $this->assertSame([0 => 'Select player', $officeId => 'Büro'], $this->options($kitchenId));
     }
 
+    public function testTileListsTransferTargetsOnlyWhenEnabled(): void
+    {
+        $connectionId = $this->createConnection();
+        $kitchenId = $this->createNamedPlayer($connectionId, 'kitchen', 'Küche', false);
+        $officeId = $this->createNamedPlayer($connectionId, 'office', 'Büro', false);
+        $bathId = $this->createNamedPlayer($connectionId, 'bath', 'Bad', false);
+
+        $state = $this->tileState($kitchenId);
+        $this->assertFalse($state['showTransfer']);
+        $this->assertSame([], $state['transferTargets']);
+
+        IPS_SetProperty($kitchenId, 'ShowTransfer', true);
+        IPS_ApplyChanges($kitchenId);
+        // Umbenennungen erscheinen in der Kachel sofort, da sie die Namen bei jedem Aufbau liest.
+        IPS_SetName($officeId, 'Arbeitszimmer');
+
+        $state = $this->tileState($kitchenId);
+        $this->assertTrue($state['showTransfer']);
+        $this->assertSame(
+            [['value' => $officeId, 'label' => 'Arbeitszimmer'], ['value' => $bathId, 'label' => 'Bad']],
+            $state['transferTargets']
+        );
+    }
+
     public function testTransferSendsSourceAndTargetQueue(): void
     {
         $connectionId = $this->createConnection();
@@ -219,6 +243,14 @@ class MusicAssistantPlayerTransferTest extends MusicAssistantTestCase
         $options = json_decode($presentation['OPTIONS'], true, 512, JSON_THROW_ON_ERROR);
 
         return array_column($options, 'Caption', 'Value');
+    }
+
+    private function tileState(int $instanceId): array
+    {
+        $tile = IPS\InstanceManager::getInstanceInterface($instanceId)->GetVisualizationTile();
+        $this->assertSame(1, preg_match('/renderState\((\{.*\})\);/', $tile, $match));
+
+        return json_decode($match[1], true, 512, JSON_THROW_ON_ERROR);
     }
 
     private function lastCall(string $command): array

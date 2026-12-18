@@ -7,6 +7,7 @@
 
 - Ist die Bewertung eingeschaltet, bietet die eigene HTML-Kachel im Vollbild neben dem Herz einen Button „Gefällt mir nicht“; erneutes Tippen auf den aktiven Button hebt die Bewertung auf. Die normale Kachel zeigt weiterhin nur das Herz, das dann als „Gefällt mir“ schaltet; auch mit nur eingeschalteter Bewertung erscheint das Herz in der Kachel. Ohne Bewertung bleibt die Kachel unverändert.
 - Ohne Cover, etwa wenn der Player gestoppt ist, zeigt die eigene HTML-Kachel des Players statt einer leeren dunklen Fläche das Music-Assistant-Symbol.
+- Mit eingeschalteter Übertragung bietet die eigene HTML-Kachel im Vollbild neben Playlist und Radio eine dritte Auswahl „Übertragen nach“ mit den übrigen Playern derselben Connection; die normale Kachel bleibt unverändert.
 
 ## v2.5.0 — 2026-12-18
 

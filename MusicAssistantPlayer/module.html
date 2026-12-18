@@ -455,6 +455,10 @@
             text-overflow: ellipsis;
         }
 
+        #transfer {
+            display: none;
+        }
+
         .group-volumes {
             display: none;
             gap: 0.35rem;
@@ -701,6 +705,15 @@
                 display: block;
             }
 
+            /* Das Übertragen erscheint nur im Vollbild, damit die normale Kachel übersichtlich bleibt. */
+            .media-selectors[data-transfer="true"] {
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+            }
+
+            #transfer:not([hidden]) {
+                display: block;
+            }
+
             .media-selectors select {
                 height: var(--fullscreen-control);
                 border-radius: 0.8rem;
@@ -760,9 +773,10 @@
                 <button type="button" id="autoplay" title="Autoplay" aria-label="Autoplay" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12c-2-2.7-3.5-4-5.5-4a4 4 0 0 0 0 8c2 0 3.5-1.3 5.5-4Zm0 0c2 2.7 3.5 4 5.5 4a4 4 0 0 0 0-8c-2 0-3.5 1.3-5.5 4Z"/></svg></button>
                 <div class="sleep-timer" id="sleep-timer" title="Sleep timer" data-active="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z"/></svg><select id="sleep-timer-select" aria-label="Sleep timer"></select></div>
             </div>
-            <div class="media-selectors">
+            <div class="media-selectors" id="media-selectors">
                 <select id="playlist" aria-label="Playlist"><option value="">Playlist</option></select>
                 <select id="radio" aria-label="Radio"><option value="">Radio</option></select>
+                <select id="transfer" aria-label="Transfer playback to" hidden><option value="">Transfer to</option></select>
             </div>
             <div class="group-volumes" id="group-volumes" aria-label="Group volumes" hidden></div>
         </section>
@@ -798,6 +812,7 @@
         document.getElementById("sleep-timer-select").setAttribute("aria-label", translate("Sleep timer"));
         document.getElementById("playlist").setAttribute("aria-label", translate("Playlist"));
         document.getElementById("radio").setAttribute("aria-label", translate("Radio"));
+        document.getElementById("transfer").setAttribute("aria-label", translate("Transfer playback to"));
         document.getElementById("group-volumes").setAttribute("aria-label", translate("Group volumes"));
         const neutralBackgroundDark = "linear-gradient(145deg, #25282d 0%, #141619 58%, #0b0c0e 100%)";
         const neutralBackgroundLight = "linear-gradient(145deg, color-mix(in srgb, var(--card-color, #eef0f2) 88%, white) 0%, color-mix(in srgb, var(--card-color, #e3e6e9) 92%, black) 100%)";
@@ -1033,6 +1048,38 @@
                 : (pendingSelections[selectId]?.selection ?? selection);
             setRenderedSelection(select, renderedSelection);
             select.disabled = select.options.length <= 1;
+        }
+
+        // Die Auswahl löst nur die Übertragung aus und zeigt danach wieder den Platzhalter.
+        function renderTransferTargets(show, options) {
+            const select = document.getElementById("transfer");
+            const normalized = show && Array.isArray(options)
+                ? options.filter((option) => option && Number.isInteger(option.value) && option.value > 0
+                    && typeof option.label === "string" && option.label !== "")
+                    .map((option) => ({value: option.value, label: option.label}))
+                : [];
+            const signature = JSON.stringify(normalized);
+            if (select.dataset.optionsSignature !== signature) {
+                select.dataset.optionsSignature = signature;
+                select.replaceChildren();
+
+                const emptyOption = document.createElement("option");
+                emptyOption.value = "";
+                emptyOption.textContent = "Transfer to";
+                translateHTML(emptyOption);
+                select.appendChild(emptyOption);
+
+                normalized.forEach((option) => {
+                    const element = document.createElement("option");
+                    element.value = String(option.value);
+                    element.textContent = option.label;
+                    select.appendChild(element);
+                });
+            }
+            select.value = "";
+            select.hidden = !show;
+            select.disabled = normalized.length === 0;
+            document.getElementById("media-selectors").dataset.transfer = String(show);
         }
 
         function renderGroupMembers(members) {
@@ -1311,6 +1358,7 @@
 
             renderOptions("playlist", data.playlists, "Playlist", playlistSelection, playlistSelectionRevision);
             renderOptions("radio", data.radios, "Radio", radioSelection, radioSelectionRevision);
+            renderTransferTargets(data.showTransfer === true, data.transferTargets);
             renderGroupMembers(data.groupMembers);
 
             // Das Modul sendet das Cover nur bei Änderungen; ohne "cover" bleibt das aktuelle Bild erhalten.
@@ -1475,6 +1523,13 @@
             if (Number.isInteger(itemId) && itemId > 0) {
                 beginPendingSelection("playlist", itemId);
                 requestAction("Playlist", itemId);
+            }
+        });
+        document.getElementById("transfer").addEventListener("change", (event) => {
+            const targetInstanceId = Number(event.target.value);
+            event.target.value = "";
+            if (Number.isInteger(targetInstanceId) && targetInstanceId > 0) {
+                requestAction("TransferTarget", targetInstanceId);
             }
         });
         document.getElementById("radio").addEventListener("change", (event) => {
