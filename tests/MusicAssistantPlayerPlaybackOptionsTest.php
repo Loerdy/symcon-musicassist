@@ -381,6 +381,16 @@ class MusicAssistantPlayerPlaybackOptionsTest extends MusicAssistantTestCase
         $this->assertFalse($state['autoplay']);
     }
 
+    // Die Test-Stubs melden IP-Symcon 5.2; das Vollbild per HTML-SDK (Typ 2) gibt es erst ab 9.1.
+    public function testCustomTileUsesPlainHtmlVisualizationBeforeSymcon91(): void
+    {
+        [, $playerInstanceId] = $this->createActivePlayer([]);
+        $this->assertSame(0, IPS_GetInstance($playerInstanceId)['InstanceVisualizationType']);
+
+        [, $playerInstanceId] = $this->createActivePlayer(['EnableCustomTile' => true]);
+        $this->assertSame(1, IPS_GetInstance($playerInstanceId)['InstanceVisualizationType']);
+    }
+
     public function testTileShowsNoEndWithoutTimer(): void
     {
         [, $playerInstanceId] = $this->createActivePlayer(['ShowSleepTimer' => true]);

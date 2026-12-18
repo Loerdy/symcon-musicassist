@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Die eigene HTML-Kachel des Players erscheint ab IP-Symcon 9.1 auch beim Maximieren, statt der Variablenliste der Instanz. Große Kacheln im Querformat zeigen links das Cover über die volle Höhe und rechts die Bedienelemente mit größeren Schaltflächen; normale und hochkant gestellte Kacheln bleiben unverändert. Unter IP-Symcon 9.1 bleibt das bisherige Verhalten erhalten.
 - Der Player kann die Wiedergabe auf einen anderen Player derselben Connection übertragen: optional über die neue Auswahl „Wiedergabe übertragen nach“ (Checkbox im Player-Formular) oder per Skript mit `MASS_TransferPlayback($InstanceID, $TargetInstanceID)`. Das Ziel übernimmt Warteschlange, Position und Wiedergabeeinstellungen und spielt weiter, wenn die Quelle gerade spielte; die Quelle wird angehalten und geleert. Neu angelegte Player erscheinen sofort in der Auswahl der übrigen Player, umbenannte nach dem nächsten Übernehmen einer Player-Konfiguration oder Neustart. Bestehende Instanzen bleiben unverändert, bis die Option eingeschaltet wird.
 
 ## v2.5.0 — 2026-12-18

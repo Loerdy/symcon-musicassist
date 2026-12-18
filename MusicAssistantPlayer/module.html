@@ -574,6 +574,97 @@
                 display: grid;
             }
         }
+
+        /* Vollbild bzw. große Querformat-Kachel: Cover links über die volle Höhe, Bedienelemente rechts. */
+        @container tile (min-width: 760px) and (min-height: 460px) and (min-aspect-ratio: 5 / 4) {
+            .player {
+                --fullscreen-padding: clamp(24px, 4cqh, 48px);
+                --fullscreen-control: clamp(2.4rem, 6.5cqh, 3.2rem);
+                grid-template-columns: min(46cqi, calc(100cqh - 2 * var(--fullscreen-padding))) minmax(0, 1fr);
+                gap: clamp(32px, 4cqi, 72px);
+                align-items: center;
+                height: 100cqh;
+                padding: var(--fullscreen-padding);
+            }
+
+            .cover,
+            .details {
+                transform: none;
+            }
+
+            .cover {
+                align-self: center;
+                border-radius: 6%;
+            }
+
+            .details {
+                width: 100%;
+                max-width: 680px;
+                max-height: calc(100cqh - 2 * var(--fullscreen-padding));
+                overflow-y: auto;
+            }
+
+            .title {
+                font-size: clamp(1.6rem, 4.2cqh, 2.6rem);
+            }
+
+            .artist {
+                margin-top: 0.2rem;
+                font-size: clamp(1.1rem, 2.6cqh, 1.6rem);
+            }
+
+            .status {
+                font-size: clamp(0.85rem, 1.8cqh, 1.05rem);
+            }
+
+            .transport,
+            .mode-controls,
+            .media-selectors {
+                gap: 0.6rem;
+                margin-top: clamp(0.6rem, 2cqh, 1.1rem);
+            }
+
+            .transport button,
+            .mode-controls button,
+            .mode-controls .sleep-timer {
+                min-height: var(--fullscreen-control);
+                border-radius: 0.8rem;
+            }
+
+            .transport svg,
+            .mute-button svg,
+            .mode-controls svg {
+                width: 1.45rem;
+                height: 1.45rem;
+            }
+
+            .volume-control {
+                grid-template-columns: var(--fullscreen-control) minmax(0, 1fr) 3.4rem;
+                gap: 0.8rem;
+                margin-top: clamp(0.6rem, 2cqh, 1.1rem);
+            }
+
+            .mute-button {
+                width: var(--fullscreen-control);
+                height: var(--fullscreen-control);
+                border-radius: 0.8rem;
+            }
+
+            .volume-value {
+                font-size: 0.95rem;
+            }
+
+            .media-selectors select {
+                height: var(--fullscreen-control);
+                border-radius: 0.8rem;
+                font-size: 0.95rem;
+            }
+
+            .group-volume-name,
+            .group-volume-value {
+                font-size: 0.9rem;
+            }
+        }
     </style>
 </head>
 <body>

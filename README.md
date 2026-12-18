@@ -95,6 +95,7 @@ Eine `MusicAssistant Shortcut`-Instanz (Schnellzugriff) stellt eine Kachel mit e
 - optional: Wiedergabe über die Auswahl „Wiedergabe übertragen nach“ auf einen anderen Player derselben Connection übertragen
 - optional: Bewertung des aktuellen Titels mit „Keine“, „Gefällt mir“ oder „Gefällt mir nicht“ (ab Music Assistant 2.11), unabhängig vom Favoriten-Schalter oder zusammen mit ihm; sie gilt für den Benutzer des Tokens und folgt Änderungen in der Music-Assistant-App
 - die eigene HTML-Kachel zeigt die aktivierten Optionen als zweite Schalterzeile; die Endzeit des Sleep-Timers steht hinter dem Wiedergabestatus
+- ab IP-Symcon 9.1 erscheint die eigene HTML-Kachel auch beim Maximieren: links das Cover über die volle Höhe, rechts die Bedienelemente; davor zeigt das Maximieren die Variablenliste der Instanz
 - Wiedergabe synchronisierter Playlists
 - Wiedergabe synchronisierter Radiosender
 - Anzeige von Titel, Interpret und Album
@@ -339,6 +340,7 @@ A `MusicAssistant Shortcut` instance provides a tile with one or more buttons. T
 - optional: transfer the playback to another player of the same connection with the "Transfer playback to" selection
 - optional: rating of the current track with "None", "Like" or "Dislike" (Music Assistant 2.11 or later), on its own or together with the favorite switch; it applies to the user of the token and follows changes in the Music Assistant app
 - the custom HTML tile shows the enabled options as a second row of buttons; the sleep timer end appears next to the playback status
+- from IP-Symcon 9.1, the custom HTML tile is also shown when maximized: the cover on the left at full height, the controls on the right; before 9.1, maximizing shows the instance's variable list
 - playback of synchronized playlists
 - playback of synchronized radio stations
 - display of title, artist, and album

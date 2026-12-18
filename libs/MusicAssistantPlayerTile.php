@@ -6,9 +6,13 @@ trait MusicAssistantPlayerTile
 {
     private function configureVisualizationType(): void
     {
-        $this->SetVisualizationType(
-            $this->ReadPropertyBoolean('EnableCustomTile') ? 1 : 0
-        );
+        if (!$this->ReadPropertyBoolean('EnableCustomTile')) {
+            $this->SetVisualizationType(0);
+            return;
+        }
+        // Typ 2 (HTML auch im Vollbild) gibt es laut Symcon-Dokumentation erst ab 9.1; davor zeigt das Maximieren
+        // die Variablenliste der Instanz.
+        $this->SetVisualizationType(version_compare(IPS_GetKernelVersion(), '9.1', '>=') ? 2 : 1);
     }
 
     private function updateVisualization(bool $force = false): void
