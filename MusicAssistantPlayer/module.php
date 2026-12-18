@@ -394,6 +394,16 @@ class MusicAssistantPlayer extends IPSModule
             }
             return '';
         }
+        if (($packet['Event'] ?? null) === 'favorite_updated') {
+            if ($this->ReadPropertyBoolean('ShowFavorite')) {
+                try {
+                    $this->processFavoriteUpdated($packet);
+                } catch (Throwable $e) {
+                    $this->SendDebug('Favorite', 'Favoritenänderung konnte nicht verarbeitet werden: ' . $e->getMessage(), 0);
+                }
+            }
+            return '';
+        }
         if (($packet['Event'] ?? null) === 'queue_updated') {
             if (is_string($packet['ObjectID'] ?? null)
                 && is_array($packet['PlayerIDs'] ?? null)

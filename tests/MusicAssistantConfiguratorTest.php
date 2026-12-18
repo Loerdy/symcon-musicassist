@@ -440,6 +440,7 @@ class MusicAssistantConfiguratorTest extends MusicAssistantTestCase
             'player_updated resync' => [['DataID' => $dataId, 'Event' => 'player_updated', 'ObjectID' => 'kitchen', 'Data' => ['type' => 'group'], 'Source' => 'resync']],
             'queue_updated'         => [['DataID' => $dataId, 'Event' => 'queue_updated', 'ObjectID' => 'kitchen', 'PlayerIDs' => ['kitchen'], 'Data' => ['state' => 'playing']]],
             'media_item_updated'    => [['DataID' => $dataId, 'Event' => 'media_item_updated', 'ObjectID' => 'library://track/1', 'Data' => ['favorite' => true]]],
+            'favorite_updated'      => [['DataID' => $dataId, 'Event' => 'favorite_updated', 'ObjectID' => 'library://track/1', 'Data' => ['uri' => 'library://track/1', 'media_type' => 'track', 'item_id' => '1']]],
             'profiles_updated'      => [['DataID' => $dataId, 'Event' => 'profiles_updated']]
         ];
     }

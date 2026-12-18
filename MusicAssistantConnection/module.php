@@ -407,6 +407,29 @@ class MusicAssistantConnection extends IPSModule
             return '';
         }
 
+        // Ab Music Assistant 2.11: Like/Dislike eines Benutzers hat sich geändert. Benutzer-ID und Wert werden nicht
+        // weitergegeben; der Player fragt den Status für den Benutzer des Tokens selbst neu ab.
+        if (($message['event'] ?? null) === 'favorite_updated') {
+            $objectId = $message['object_id'] ?? null;
+            $data = $message['data'] ?? null;
+            if ($this->GetStatus() === 102 && is_string($objectId) && $objectId !== '' && is_array($data)) {
+                $forwarded = [];
+                foreach (['uri', 'media_type', 'item_id'] as $key) {
+                    if (is_string($data[$key] ?? null)) {
+                        $forwarded[$key] = $data[$key];
+                    }
+                }
+                $this->SendDataToChildren(json_encode([
+                    'DataID' => self::CONNECTION_EVENT,
+                    'Event' => 'favorite_updated',
+                    'ObjectID' => $objectId,
+                    'Data' => $forwarded
+                ], JSON_THROW_ON_ERROR));
+                $this->SendDebug('favorite_updated', 'Favoritenänderung weitergeleitet', 0);
+            }
+            return '';
+        }
+
         $messageId = $message['message_id'] ?? null;
         if (is_string($messageId) && $this->handleQueueResponse($messageId, $message)) {
             return '';

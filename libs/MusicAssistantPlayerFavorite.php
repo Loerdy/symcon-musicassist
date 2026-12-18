@@ -197,6 +197,39 @@ trait MusicAssistantPlayerFavorite
         }
     }
 
+    // Das Ereignis kann einem anderen Benutzer gelten; es löst daher nur eine neue Abfrage für den Token-Benutzer aus.
+    private function processFavoriteUpdated(array $packet): void
+    {
+        if (!is_string($packet['ObjectID'] ?? null) || !is_array($packet['Data'] ?? null)) {
+            return;
+        }
+        $schedule = $this->withFavoriteLock(function () use ($packet): bool {
+            $state = $this->readCurrentFavoriteTrack();
+            if ($state === null || ($packet['Data']['media_type'] ?? 'track') !== 'track') {
+                return false;
+            }
+            $objectId = trim($packet['ObjectID']);
+            $eventUri = is_string($packet['Data']['uri'] ?? null) ? trim($packet['Data']['uri']) : '';
+            $eventItemId = is_string($packet['Data']['item_id'] ?? null) ? trim($packet['Data']['item_id']) : '';
+            $uris = array_filter([$state['source_uri'], $state['library_uri']], static function (string $uri): bool {
+                return $uri !== '';
+            });
+            // Ohne Bibliothekseintrag ist die künftige Library-ID unbekannt; ein Like legt sie erst an.
+            $matches = $state['library_item_id'] === ''
+                || in_array($objectId, $uris, true)
+                || ($eventUri !== '' && in_array($eventUri, $uris, true))
+                || ($state['library_item_id'] !== '' && $eventItemId === $state['library_item_id']
+                    && str_starts_with($objectId, 'library://'));
+            if (!$matches) {
+                return false;
+            }
+            return $this->queueFavoriteResolutionUnlocked($state);
+        });
+        if ($schedule) {
+            $this->SetTimerInterval('ResolveFavorite', 100);
+        }
+    }
+
     private function favoriteEventHasSourceMapping(array $mediaItem, array $state): bool
     {
         if (!is_array($mediaItem['provider_mappings'] ?? null)) {

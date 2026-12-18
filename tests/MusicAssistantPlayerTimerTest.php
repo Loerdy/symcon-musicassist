@@ -159,6 +159,62 @@ class MusicAssistantPlayerTimerTest extends MusicAssistantTestCase
         $this->assertSame(0, $this->timerInterval($playerInstanceId, 'ResolveFavorite'));
     }
 
+    // Format laut Mitschnitt aus Music Assistant 2.11.0 (Debug des WebSocket-Clients).
+    public function testFavoriteUpdatedEventRefreshesCurrentTrackForTokenUser(): void
+    {
+        [$connectionId, $playerInstanceId] = $this->createActivePlayer(self::PLAYER_ID, ['ShowFavorite' => true]);
+        $this->answerActiveQueue($connectionId, $this->queueItem('item-1', '42', 'library', false));
+        IPS_RequestAction($playerInstanceId, 'ResolveFavorite', 0);
+        $this->assertFalse($this->value($playerInstanceId, 'Favorite'));
+
+        $this->sendFavoriteUpdated($connectionId, 'library://track/42', '42', true);
+
+        // Der Wert im Ereignis kann einem anderen Benutzer gehören und wird nicht direkt übernommen.
+        $this->assertFalse($this->value($playerInstanceId, 'Favorite'));
+        $this->assertSame([], $this->httpCalls());
+        $this->assertSame(100, $this->timerInterval($playerInstanceId, 'ResolveFavorite'));
+
+        $this->simulateHttpResult('music/get_library_item', $this->libraryTrack('42', true));
+        IPS_RequestAction($playerInstanceId, 'ResolveFavorite', 0);
+
+        $this->assertTrue($this->value($playerInstanceId, 'Favorite'));
+
+        $this->sendFavoriteUpdated($connectionId, 'library://track/42', '42', null);
+        $this->simulateHttpResult('music/get_library_item', $this->libraryTrack('42', null));
+        IPS_RequestAction($playerInstanceId, 'ResolveFavorite', 0);
+
+        $this->assertFalse($this->value($playerInstanceId, 'Favorite'));
+    }
+
+    public function testFavoriteUpdatedEventOfOtherTrackIsIgnored(): void
+    {
+        [$connectionId, $playerInstanceId] = $this->createActivePlayer(self::PLAYER_ID, ['ShowFavorite' => true]);
+        $this->answerActiveQueue($connectionId, $this->queueItem('item-1', '42', 'library', false));
+        IPS_RequestAction($playerInstanceId, 'ResolveFavorite', 0);
+
+        $this->sendFavoriteUpdated($connectionId, 'library://track/99', '99', true);
+
+        $this->assertSame(0, $this->timerInterval($playerInstanceId, 'ResolveFavorite'));
+        $this->assertSame([], $this->httpCalls());
+    }
+
+    public function testFavoriteUpdatedEventResolvesTrackNotYetInLibrary(): void
+    {
+        [$connectionId, $playerInstanceId] = $this->createActivePlayer(self::PLAYER_ID, ['ShowFavorite' => true]);
+        $this->answerActiveQueue($connectionId, $this->queueItem('item-1', 'sp-1'));
+        $this->simulateHttpResult('music/get_library_item', null);
+        IPS_RequestAction($playerInstanceId, 'ResolveFavorite', 0);
+        $this->clearHttpCalls();
+
+        // Ein Like legt den Titel erst in der Bibliothek an; dessen ID war vorher nicht bekannt.
+        $this->sendFavoriteUpdated($connectionId, 'library://track/77', '77', true);
+        $this->simulateHttpResult('music/get_library_item', $this->libraryTrack('77', true));
+        IPS_RequestAction($playerInstanceId, 'ResolveFavorite', 0);
+
+        $this->assertSame('sp-1', $this->httpCalls()[0]['args']['item_id']);
+        $this->assertTrue($this->value($playerInstanceId, 'Favorite'));
+    }
+
     public function testGroupSnapshotCreatesMemberVolumeVariables(): void
     {
         [$connectionId, $playerInstanceId] = $this->createActivePlayer(self::GROUP_ID, ['ShowGroupMemberVolumes' => true]);
@@ -426,6 +482,21 @@ class MusicAssistantPlayerTimerTest extends MusicAssistantTestCase
             'event'     => 'queue_updated',
             'object_id' => self::QUEUE_ID,
             'data'      => $data
+        ]);
+    }
+
+    private function sendFavoriteUpdated(int $connectionId, string $uri, string $itemId, ?bool $favorite): void
+    {
+        $this->receiveFromServer($connectionId, [
+            'event'     => 'favorite_updated',
+            'object_id' => $uri,
+            'data'      => [
+                'uri'        => $uri,
+                'media_type' => 'track',
+                'item_id'    => $itemId,
+                'favorite'   => $favorite,
+                'user_id'    => 'user-xyz'
+            ]
         ]);
     }
 
