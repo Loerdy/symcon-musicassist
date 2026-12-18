@@ -763,8 +763,37 @@
             }
         }
 
-        /* Schmaleres Vollbild (z. B. iPad quer): der Regler eines Mitglieds bekommt eine eigene Zeile über die volle Breite. */
+        /* Schmaleres Vollbild (z. B. iPad quer): der Regler eines Mitglieds bekommt eine eigene Zeile über die volle Breite.
+           Etwas kleinere Bedienelemente und Abstände gleichen die zusätzliche Höhe aus, damit nichts unten abgeschnitten wird. */
         @container tile (min-width: 760px) and (max-width: 1180px) and (min-height: 460px) and (min-aspect-ratio: 5 / 4) {
+            .player {
+                --fullscreen-control: clamp(2.1rem, 5.4cqh, 2.8rem);
+            }
+
+            .transport,
+            .mode-controls,
+            .media-selectors,
+            .volume-control {
+                margin-top: clamp(0.45rem, 1.5cqh, 0.9rem);
+            }
+
+            .status {
+                margin-top: clamp(0.35rem, 1.2cqh, 0.8rem);
+            }
+
+            .group-volumes:not([hidden]) {
+                margin-top: clamp(0.6rem, 1.8cqh, 1rem);
+            }
+
+            .group-volume .volume-step {
+                width: 2rem;
+                height: 2rem;
+            }
+
+            .group-volume {
+                grid-template-columns: minmax(4rem, 7.5rem) repeat(3, 2rem) minmax(0, 1fr) 3.4rem;
+            }
+
             .group-volume .volume-slider {
                 grid-column: 1 / -1;
                 grid-row: 2;
@@ -777,7 +806,7 @@
             }
 
             .group-volumes:not([hidden]) {
-                gap: clamp(0.5rem, 1.6cqh, 0.9rem);
+                gap: clamp(0.35rem, 1.2cqh, 0.7rem);
             }
         }
     </style>
