@@ -461,6 +461,56 @@ class MusicAssistantPlayerTimerTest extends MusicAssistantTestCase
         $this->assertSame([], $this->httpCalls());
     }
 
+    public function testMemberMuteFollowsSnapshotAndEvents(): void
+    {
+        [$connectionId, $playerInstanceId] = $this->createActivePlayer(self::GROUP_ID, ['ShowGroupMemberVolumes' => true]);
+        $this->sendGroupMembers($connectionId, ['member-1', 'member-2']);
+        $snapshot = $this->playersSnapshot(['member-1', 'member-2']);
+        $snapshot[2]['volume_muted'] = true;
+        $this->simulateHttpResult('players/all', $snapshot);
+        IPS_RequestAction($playerInstanceId, 'RefreshGroupMemberVolumes', 0);
+
+        $this->assertSame(['Küche' => false, 'Bad' => true], $this->tileMemberMutes($playerInstanceId));
+
+        // Ein Ereignis nur mit dem Stumm-Zustand ändert die Lautstärke nicht.
+        $this->sendPlayerUpdated($connectionId, 'member-1', ['volume_muted' => true]);
+        $this->sendPlayerUpdated($connectionId, 'member-2', ['volume_muted' => false, 'volume_level' => 55]);
+
+        $this->assertSame(['Küche' => true, 'Bad' => false], $this->tileMemberMutes($playerInstanceId));
+        $this->assertSame(30, $this->memberVolume($playerInstanceId, 'member-1'));
+        $this->assertSame(55, $this->memberVolume($playerInstanceId, 'member-2'));
+    }
+
+    public function testMemberMuteTogglesReportedState(): void
+    {
+        [$connectionId, $playerInstanceId] = $this->createGroupWithMembers(['member-1', 'member-2']);
+        $this->sendPlayerUpdated($connectionId, 'member-2', ['volume_muted' => true]);
+
+        IPS_RequestAction($playerInstanceId, 'MemberMute', $this->memberVolumeIdent('member-1'));
+        IPS_RequestAction($playerInstanceId, 'MemberMute', $this->memberVolumeIdent('member-2'));
+        IPS_RequestAction($playerInstanceId, 'MemberMute', $this->memberVolumeIdent('member-9'));
+
+        $this->assertSame([
+            ['command' => 'players/cmd/volume_mute', 'args' => ['player_id' => 'member-1', 'muted' => true]],
+            ['command' => 'players/cmd/volume_mute', 'args' => ['player_id' => 'member-2', 'muted' => false]]
+        ], $this->httpCalls());
+    }
+
+    public function testMuteEventDuringSnapshotIsNotOverwritten(): void
+    {
+        [$connectionId, $playerInstanceId] = $this->createActivePlayer(self::GROUP_ID, ['ShowGroupMemberVolumes' => true]);
+        $this->sendGroupMembers($connectionId, ['member-1', 'member-2']);
+
+        $this->simulateHttpResultDuring('players/all', function () use ($connectionId): void {
+            $this->sendPlayerUpdated($connectionId, 'member-1', ['volume_muted' => true]);
+        }, array_map(static function (array $player): array {
+            return $player + ['volume_muted' => false];
+        }, $this->playersSnapshot(['member-1', 'member-2'])));
+        IPS_RequestAction($playerInstanceId, 'RefreshGroupMemberVolumes', 0);
+
+        $this->assertSame(['Küche' => true, 'Bad' => false], $this->tileMemberMutes($playerInstanceId));
+    }
+
     public function testVolumeEventDuringSnapshotIsNotOverwritten(): void
     {
         [$connectionId, $playerInstanceId] = $this->createActivePlayer(self::GROUP_ID, ['ShowGroupMemberVolumes' => true]);
@@ -824,6 +874,18 @@ class MusicAssistantPlayerTimerTest extends MusicAssistantTestCase
     private function memberVolumeId(int $instanceId, string $playerId): int
     {
         return IPS_GetObjectIDByIdent($this->memberVolumeIdent($playerId), $instanceId);
+    }
+
+    /**
+     * @return array<string, bool> Mitgliedsname => stumm laut Kacheldaten
+     */
+    private function tileMemberMutes(int $instanceId): array
+    {
+        $tile = IPS\InstanceManager::getInstanceInterface($instanceId)->GetVisualizationTile();
+        $this->assertSame(1, preg_match('/renderState\((\{.*\})\);/', $tile, $match));
+        $state = json_decode($match[1], true, 512, JSON_THROW_ON_ERROR);
+
+        return array_column($state['groupMembers'], 'muted', 'name');
     }
 
     private function memberVolume(int $instanceId, string $playerId): int

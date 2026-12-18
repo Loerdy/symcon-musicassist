@@ -123,7 +123,8 @@ trait MusicAssistantPlayerGroupVolumes
                     $members[] = [
                         'player_id' => $memberId,
                         'name' => $name,
-                        'volume_level' => $volume
+                        'volume_level' => $volume,
+                        'volume_muted' => is_bool($member['volume_muted'] ?? null) ? $member['volume_muted'] : null
                     ];
                 }
                 $existingMap = $this->readGroupMemberVolumeMap();
@@ -138,6 +139,11 @@ trait MusicAssistantPlayerGroupVolumes
                     return false;
                 }
                 $this->reconcileGroupMemberVolumeVariables($members);
+                foreach ($members as $member) {
+                    if (is_bool($member['volume_muted'])) {
+                        $this->recordGroupMemberMuteUnlocked($member['player_id'], $member['volume_muted'], $job['volume_generation']);
+                    }
+                }
                 $this->SetBuffer('PendingGroupMemberVolumeRefresh', '{}');
                 $this->SetBuffer('GroupMemberVolumeUpdates', '{}');
                 return true;
@@ -250,6 +256,78 @@ trait MusicAssistantPlayerGroupVolumes
         $this->sendApiRequest($up ? 'players/cmd/volume_up' : 'players/cmd/volume_down', ['player_id' => $playerId]);
     }
 
+    // Schaltet ein einzelnes Gruppenmitglied stumm bzw. wieder laut, ausgehend vom zuletzt gemeldeten Zustand.
+    private function toggleGroupMemberMute(string $memberIdent): void
+    {
+        $target = null;
+        if (str_starts_with($memberIdent, 'MemberVolume_') && $this->ReadPropertyBoolean('ShowGroupMemberVolumes')) {
+            $target = $this->withGroupMemberVolumeLock(function () use ($memberIdent): ?array {
+                $playerId = $this->groupMemberPlayerIdUnlocked($memberIdent);
+                if ($playerId === null) {
+                    return null;
+                }
+                $states = $this->readGroupMemberMuteStates();
+                return [
+                    'player_id' => $playerId,
+                    'muted' => !($states[$this->groupMemberPlayerKey($playerId)]['muted'] ?? false)
+                ];
+            });
+        }
+        if ($target === null) {
+            throw new InvalidArgumentException($this->Translate('The group member is not available.'));
+        }
+        $this->sendApiRequest('players/cmd/volume_mute', ['player_id' => $target['player_id'], 'muted' => $target['muted']]);
+    }
+
+    /**
+     * Ereignisse erhalten eine neue Generation; ein Snapshot schreibt nur, wenn seit seinem Start kein
+     * neueres Ereignis für das Mitglied eingetroffen ist.
+     *
+     * @return bool true, wenn sich der Stumm-Zustand geändert hat
+     */
+    private function recordGroupMemberMuteUnlocked(string $playerId, bool $muted, ?int $snapshotGeneration): bool
+    {
+        $states = $this->readGroupMemberMuteStates();
+        $key = $this->groupMemberPlayerKey($playerId);
+        if ($snapshotGeneration === null) {
+            $generation = (int)$this->GetBuffer('GroupMemberVolumeUpdateGeneration') + 1;
+            $this->SetBuffer('GroupMemberVolumeUpdateGeneration', (string)$generation);
+        } else {
+            if (isset($states[$key]) && $states[$key]['generation'] > $snapshotGeneration) {
+                return false;
+            }
+            $generation = $snapshotGeneration;
+        }
+        $changed = ($states[$key]['muted'] ?? false) !== $muted;
+        $states[$key] = ['muted' => $muted, 'generation' => $generation];
+        $this->SetBuffer('GroupMemberMuteStates', json_encode($states, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+        return $changed;
+    }
+
+    /**
+     * @return array<string, array{muted: bool, generation: int}>
+     */
+    private function readGroupMemberMuteStates(): array
+    {
+        try {
+            $states = json_decode(trim($this->GetBuffer('GroupMemberMuteStates')), true, 512, JSON_THROW_ON_ERROR);
+        } catch (Throwable $e) {
+            $this->SendDebug('Group member volumes', 'Stumm-Zustände enthalten ungültiges JSON', 0);
+            return [];
+        }
+        if (!is_array($states)) {
+            return [];
+        }
+        foreach ($states as $key => $state) {
+            if (!is_string($key) || !is_array($state)
+                || !is_bool($state['muted'] ?? null)
+                || !is_int($state['generation'] ?? null) || $state['generation'] < 0) {
+                unset($states[$key]);
+            }
+        }
+        return $states;
+    }
+
     private function groupMemberPlayerIdUnlocked(string $ident): ?string
     {
         if (!$this->ReadPropertyBoolean('ShowGroupMemberVolumes')) {
@@ -317,12 +395,23 @@ trait MusicAssistantPlayerGroupVolumes
                 return false;
             }
             $volume = $data['volume_level'] ?? null;
-            if (!is_int($volume) || $volume < 0 || $volume > 100) {
+            $volumeValid = is_int($volume) && $volume >= 0 && $volume <= 100;
+            $muted = $data['volume_muted'] ?? null;
+            if (!$volumeValid && !is_bool($muted)) {
                 return false;
             }
             $pending = $this->readPendingGroupMemberVolumeRefresh();
             $isPendingMember = $pending !== null
                 && ($pending['member_ids'] === null || in_array($objectId, $pending['member_ids'], true));
+            $isMappedMember = in_array($objectId, array_column($map, 'player_id'), true);
+            // Der Stumm-Zustand der Mitglieder wird nur für die Kachel gehalten, nicht als Variable.
+            $muteChanged = false;
+            if (is_bool($muted) && ($isMappedMember || $isPendingMember)) {
+                $muteChanged = $this->recordGroupMemberMuteUnlocked($objectId, $muted, null) && $isMappedMember;
+            }
+            if (!$volumeValid) {
+                return $muteChanged;
+            }
             foreach ($map as $ident => $entry) {
                 if ($entry['player_id'] !== $objectId) {
                     continue;
@@ -332,7 +421,7 @@ trait MusicAssistantPlayerGroupVolumes
                 if ($variableId !== $entry['variable_id'] || !IPS_VariableExists($variableId)
                     || (IPS_GetVariable($variableId)['VariableType'] ?? -1) !== VARIABLETYPE_INTEGER
                 ) {
-                    return false;
+                    return $muteChanged;
                 }
                 $this->SetValue($ident, $volume);
                 return true;
@@ -340,7 +429,7 @@ trait MusicAssistantPlayerGroupVolumes
             if ($isPendingMember) {
                 $this->recordGroupMemberVolumeUpdateUnlocked($objectId, $volume);
             }
-            return false;
+            return $muteChanged;
         });
         if ($updated) {
             $this->updateVisualization();
@@ -620,6 +709,7 @@ trait MusicAssistantPlayerGroupVolumes
         $updated = $this->withGroupMemberVolumeLock(function (): bool {
             $this->invalidatePendingGroupMemberVolumeRefreshUnlocked();
             $this->SetBuffer('GroupMemberVolumeUpdates', '{}');
+            $this->SetBuffer('GroupMemberMuteStates', '{}');
             return $this->removeGroupMemberVolumeVariablesUnlocked();
         });
         if ($updated) {

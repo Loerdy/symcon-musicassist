@@ -736,7 +736,7 @@
 
             /* Schmale Namensspalte; der Prozentwert fluchtet mit der Hauptlautstärke darüber. */
             .group-volume {
-                grid-template-columns: minmax(5rem, 9rem) repeat(2, 2.2rem) minmax(0, 1fr) 3.4rem;
+                grid-template-columns: minmax(5rem, 9rem) repeat(3, 2.2rem) minmax(0, 1fr) 3.4rem;
                 gap: 0.8rem;
             }
 
@@ -1109,13 +1109,23 @@
             document.getElementById("media-selectors").dataset.transfer = String(show);
         }
 
+        function renderMemberMute(button, muted) {
+            if (!button) {
+                return;
+            }
+            button.setAttribute("aria-pressed", String(muted));
+            button.querySelector(".icon-unmuted").toggleAttribute("hidden", muted);
+            button.querySelector(".icon-muted").toggleAttribute("hidden", !muted);
+        }
+
         function renderGroupMembers(members) {
             const container = document.getElementById("group-volumes");
             const normalized = Array.isArray(members)
                 ? members.filter((member) => member && typeof member.ident === "string" && member.ident !== ""
                     && typeof member.name === "string" && member.name !== ""
                     && Number.isInteger(member.volume) && member.volume >= 0 && member.volume <= 100)
-                    .map((member) => ({ident: member.ident, name: member.name, volume: member.volume}))
+                    .map((member) => ({ident: member.ident, name: member.name, volume: member.volume,
+                        muted: member.muted === true}))
                 : [];
             const structureSignature = JSON.stringify(normalized.map((member) => [member.ident, member.name]));
 
@@ -1123,6 +1133,7 @@
                 && container.childElementCount === normalized.length) {
                 const rows = container.querySelectorAll(".group-volume");
                 normalized.forEach((member, index) => {
+                    renderMemberMute(rows[index].querySelector(".member-mute"), member.muted);
                     const slider = rows[index].querySelector("input");
                     const value = rows[index].querySelector("output");
                     if (!slider || !value) {
@@ -1260,7 +1271,30 @@
                     return button;
                 });
 
-                row.append(name, ...stepButtons, slider, value);
+                // Stumm je Mitglied; der angezeigte Zustand kommt aus den Rückmeldungen von Music Assistant.
+                const muteButton = document.createElement("button");
+                muteButton.type = "button";
+                muteButton.className = "mute-button volume-step member-mute";
+                const muteLabel = `${translate("Mute")}: ${member.name}`;
+                muteButton.title = muteLabel;
+                muteButton.setAttribute("aria-label", muteLabel);
+                [["icon-unmuted", "M11 5 6.5 9H3v6h3.5l4.5 4ZM15 9a4 4 0 0 1 0 6M17.5 6.5a8 8 0 0 1 0 11"],
+                    ["icon-muted", "M11 5 6.5 9H3v6h3.5l4.5 4ZM16 9l5 6M21 9l-5 6"]].forEach(([className, path]) => {
+                    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+                    svg.setAttribute("class", className);
+                    svg.setAttribute("viewBox", "0 0 24 24");
+                    svg.setAttribute("aria-hidden", "true");
+                    const shape = document.createElementNS("http://www.w3.org/2000/svg", "path");
+                    shape.setAttribute("d", path);
+                    svg.appendChild(shape);
+                    muteButton.appendChild(svg);
+                });
+                renderMemberMute(muteButton, member.muted);
+                muteButton.addEventListener("click", () => {
+                    requestAction("MemberMute", member.ident);
+                });
+
+                row.append(name, muteButton, ...stepButtons, slider, value);
                 container.appendChild(row);
             });
             container.hidden = container.childElementCount === 0;

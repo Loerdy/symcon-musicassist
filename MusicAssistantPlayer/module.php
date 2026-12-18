@@ -81,6 +81,7 @@ class MusicAssistantPlayer extends IPSModule
         $this->SetBuffer('RunningGroupMemberVolumeRefresh', '');
         $this->SetBuffer('GroupMemberVolumeUpdateGeneration', '0');
         $this->SetBuffer('GroupMemberVolumeUpdates', '{}');
+        $this->SetBuffer('GroupMemberMuteStates', '{}');
         $this->SetBuffer('KnownPlayerTypeID', '');
         $this->SetBuffer('KnownPlayerType', '');
         $this->SetBuffer('CurrentFavoriteTrack', '{}');
@@ -812,6 +813,15 @@ class MusicAssistantPlayer extends IPSModule
                     }
                 }
                 $this->SetValue('VolumeUp', 0);
+                break;
+
+            case 'MemberMute':
+                try {
+                    $this->toggleGroupMemberMute((string)$Value);
+                } catch (Throwable $e) {
+                    $this->SendDebug('MemberMute failed', $e->getMessage(), 0);
+                    $this->LogMessage(sprintf($this->Translate('Mute failed: %s'), $e->getMessage()), KL_ERROR);
+                }
                 break;
 
             case 'MemberVolumeUp':

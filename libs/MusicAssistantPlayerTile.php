@@ -177,6 +177,7 @@ trait MusicAssistantPlayerTile
                 return [];
             }
 
+            $muteStates = $this->readGroupMemberMuteStates();
             $members = [];
             foreach ($map as $ident => $entry) {
                 $variableId = @$this->GetIDForIdent($ident);
@@ -194,7 +195,8 @@ trait MusicAssistantPlayerTile
                 $members[] = [
                     'ident'  => $ident,
                     'name'   => $entry['name'],
-                    'volume' => $volume
+                    'volume' => $volume,
+                    'muted'  => $muteStates[$this->groupMemberPlayerKey($entry['player_id'])]['muted'] ?? false
                 ];
             }
             return $members;
