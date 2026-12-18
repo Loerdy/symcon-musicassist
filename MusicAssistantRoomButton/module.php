@@ -28,6 +28,7 @@ class MusicAssistantRoomButton extends IPSModule
     private const STATUS_FOREIGN_CONNECTION = 204;
     private const STATUS_INVALID_BUTTON = 205;
     private const STATUS_INVALID_LED = 206;
+    private const STATUS_INVALID_LONG_PRESS = 207;
 
     public function Create(): void
     {
@@ -37,6 +38,8 @@ class MusicAssistantRoomButton extends IPSModule
         $this->RegisterPropertyInteger('ButtonVariableID', 0);
         $this->RegisterPropertyInteger('SourcePlayerID', 0);
         $this->RegisterPropertyInteger('StartPlaylist', 0);
+        $this->RegisterPropertyInteger('LongPressVariableID', 0);
+        $this->RegisterPropertyInteger('LongPressPlaylist', 0);
         $this->RegisterPropertyInteger('LedVariableID', 0);
         $this->RegisterPropertyBoolean('PauseCountsAsPlaying', false);
 
@@ -45,6 +48,7 @@ class MusicAssistantRoomButton extends IPSModule
 
         $this->RegisterTimer('Process', 0, 'IPS_RequestAction($_IPS["TARGET"], "Process", 0);');
         $this->SetBuffer('PendingPress', '0');
+        $this->SetBuffer('PendingLongPress', '0');
         $this->SetBuffer('PendingLed', '0');
         $this->RegisterMessage(0, IPS_KERNELSTARTED);
     }
@@ -75,6 +79,8 @@ class MusicAssistantRoomButton extends IPSModule
         }
         if ($SenderID === $this->ReadPropertyInteger('ButtonVariableID')) {
             $this->schedule('PendingPress');
+        } elseif ($SenderID === $this->ReadPropertyInteger('LongPressVariableID')) {
+            $this->schedule('PendingLongPress');
         } elseif ($SenderID === $this->transportVariableId($this->ReadPropertyInteger('RoomPlayerID'))) {
             $this->schedule('PendingLed');
         }
@@ -107,7 +113,18 @@ class MusicAssistantRoomButton extends IPSModule
                     'type'    => 'Select',
                     'name'    => 'StartPlaylist',
                     'caption' => 'Playlist if nothing is taken over',
-                    'options' => $this->playlistOptions($roomPlayerId)
+                    'options' => $this->playlistOptions($roomPlayerId, $this->ReadPropertyInteger('StartPlaylist'))
+                ],
+                [
+                    'type'    => 'SelectVariable',
+                    'name'    => 'LongPressVariableID',
+                    'caption' => 'Long press (optional)'
+                ],
+                [
+                    'type'    => 'Select',
+                    'name'    => 'LongPressPlaylist',
+                    'caption' => 'Playlist for long press',
+                    'options' => $this->playlistOptions($roomPlayerId, $this->ReadPropertyInteger('LongPressPlaylist'))
                 ],
                 [
                     'type'               => 'SelectVariable',
@@ -123,7 +140,7 @@ class MusicAssistantRoomButton extends IPSModule
                 ],
                 [
                     'type'    => 'Label',
-                    'caption' => 'A press takes over the playback of the source player if it is playing, otherwise it starts the playlist. The next press returns taken over playback to the source, or stops the playback. The LED is on while this room is playing.'
+                    'caption' => 'A press takes over the playback of the source player if it is playing, otherwise it starts the playlist. The next press returns taken over playback to the source, or stops the playback. A long press always starts the playlist for long press in this room and replaces what is playing there. The LED is on while this room is playing.'
                 ]
             ],
             'actions' => [
@@ -131,6 +148,11 @@ class MusicAssistantRoomButton extends IPSModule
                     'type'    => 'Button',
                     'caption' => 'Press button now',
                     'onClick' => 'MASS_PressButton($id);'
+                ],
+                [
+                    'type'    => 'Button',
+                    'caption' => 'Press long now',
+                    'onClick' => 'MASS_PressButtonLong($id);'
                 ]
             ],
             'status' => [
@@ -139,7 +161,8 @@ class MusicAssistantRoomButton extends IPSModule
                 ['code' => self::STATUS_SAME_PLAYER, 'icon' => 'error', 'caption' => 'The source player must differ from the player of this room.'],
                 ['code' => self::STATUS_FOREIGN_CONNECTION, 'icon' => 'error', 'caption' => 'Both players must be connected to the same Music Assistant Connection.'],
                 ['code' => self::STATUS_INVALID_BUTTON, 'icon' => 'error', 'caption' => 'The button variable does not exist.'],
-                ['code' => self::STATUS_INVALID_LED, 'icon' => 'error', 'caption' => 'The LED variable does not exist or is not a boolean variable.']
+                ['code' => self::STATUS_INVALID_LED, 'icon' => 'error', 'caption' => 'The LED variable does not exist or is not a boolean variable.'],
+                ['code' => self::STATUS_INVALID_LONG_PRESS, 'icon' => 'error', 'caption' => 'The long press variable does not exist or is the same as the button variable.']
             ]
         ];
 
@@ -154,7 +177,12 @@ class MusicAssistantRoomButton extends IPSModule
                 break;
 
             case 'LoadPlaylists':
-                $this->UpdateFormField('StartPlaylist', 'options', json_encode($this->playlistOptions((int)$Value)));
+                $this->UpdateFormField('StartPlaylist', 'options', json_encode(
+                    $this->playlistOptions((int)$Value, $this->ReadPropertyInteger('StartPlaylist'))
+                ));
+                $this->UpdateFormField('LongPressPlaylist', 'options', json_encode(
+                    $this->playlistOptions((int)$Value, $this->ReadPropertyInteger('LongPressPlaylist'))
+                ));
                 break;
 
             default:
@@ -172,6 +200,16 @@ class MusicAssistantRoomButton extends IPSModule
         });
     }
 
+    public function PressButtonLong(): void
+    {
+        if ($this->configurationStatus() !== IS_ACTIVE) {
+            throw new Exception($this->Translate('The room button is not configured completely.'));
+        }
+        $this->withLock(function (): void {
+            $this->handleLongPress();
+        });
+    }
+
     private function schedule(string $buffer): void
     {
         $this->SetBuffer($buffer, '1');
@@ -182,8 +220,10 @@ class MusicAssistantRoomButton extends IPSModule
     {
         $this->SetTimerInterval('Process', 0);
         $press = $this->GetBuffer('PendingPress') === '1';
+        $longPress = $this->GetBuffer('PendingLongPress') === '1';
         $led = $this->GetBuffer('PendingLed') === '1';
         $this->SetBuffer('PendingPress', '0');
+        $this->SetBuffer('PendingLongPress', '0');
         $this->SetBuffer('PendingLed', '0');
         if ($this->configurationStatus() !== IS_ACTIVE) {
             return;
@@ -196,6 +236,16 @@ class MusicAssistantRoomButton extends IPSModule
                 });
             } catch (Throwable $e) {
                 $this->SendDebug('Press failed', $e->getMessage(), 0);
+                $this->LogMessage(sprintf($this->Translate('Room button failed: %s'), $e->getMessage()), KL_ERROR);
+            }
+        }
+        if ($longPress) {
+            try {
+                $this->withLock(function (): void {
+                    $this->handleLongPress();
+                });
+            } catch (Throwable $e) {
+                $this->SendDebug('Long press failed', $e->getMessage(), 0);
                 $this->LogMessage(sprintf($this->Translate('Room button failed: %s'), $e->getMessage()), KL_ERROR);
             }
         }
@@ -246,6 +296,20 @@ class MusicAssistantRoomButton extends IPSModule
         IPS_RequestAction($roomPlayerId, 'Playlist', $playlist);
         $this->WriteAttributeString('Mode', self::MODE_STARTED);
         $this->SendDebug('Press', 'Playlist gestartet: ' . $playlist, 0);
+    }
+
+    // Startet immer die Playlist für den langen Druck und ersetzt, was im Raum läuft (auch übernommene Musik).
+    private function handleLongPress(): void
+    {
+        $playlist = $this->ReadPropertyInteger('LongPressPlaylist');
+        if ($playlist <= 0) {
+            $this->SendDebug('Long press', 'Keine Playlist für den langen Druck ausgewählt; nichts gestartet', 0);
+            return;
+        }
+        // Der Player löst die Playlist selbst auf und protokolliert Fehler beim Start.
+        IPS_RequestAction($this->ReadPropertyInteger('RoomPlayerID'), 'Playlist', $playlist);
+        $this->WriteAttributeString('Mode', self::MODE_STARTED);
+        $this->SendDebug('Long press', 'Playlist gestartet: ' . $playlist, 0);
     }
 
     private function syncLed(): void
@@ -313,6 +377,10 @@ class MusicAssistantRoomButton extends IPSModule
             && (!IPS_VariableExists($ledId) || (IPS_GetVariable($ledId)['VariableType'] ?? -1) !== VARIABLETYPE_BOOLEAN)) {
             return self::STATUS_INVALID_LED;
         }
+        $longPressId = $this->ReadPropertyInteger('LongPressVariableID');
+        if ($longPressId > 0 && (!IPS_VariableExists($longPressId) || $longPressId === $buttonId)) {
+            return self::STATUS_INVALID_LONG_PRESS;
+        }
         return IS_ACTIVE;
     }
 
@@ -329,6 +397,9 @@ class MusicAssistantRoomButton extends IPSModule
         $wanted = [];
         if ($active) {
             $wanted[$this->ReadPropertyInteger('ButtonVariableID')] = true;
+            if ($this->ReadPropertyInteger('LongPressVariableID') > 0) {
+                $wanted[$this->ReadPropertyInteger('LongPressVariableID')] = true;
+            }
             $transportId = $this->transportVariableId($this->ReadPropertyInteger('RoomPlayerID'));
             if ($this->ReadPropertyInteger('LedVariableID') > 0 && $transportId > 0) {
                 $wanted[$transportId] = true;
@@ -349,7 +420,7 @@ class MusicAssistantRoomButton extends IPSModule
         foreach ($this->GetReferenceList() as $referenceId) {
             $this->UnregisterReference($referenceId);
         }
-        foreach (['RoomPlayerID', 'ButtonVariableID', 'SourcePlayerID', 'LedVariableID'] as $property) {
+        foreach (['RoomPlayerID', 'ButtonVariableID', 'SourcePlayerID', 'LedVariableID', 'LongPressVariableID'] as $property) {
             $objectId = $this->ReadPropertyInteger($property);
             if ($objectId > 0 && IPS_ObjectExists($objectId)) {
                 $this->RegisterReference($objectId);
@@ -362,7 +433,7 @@ class MusicAssistantRoomButton extends IPSModule
      *
      * @return array<int, array{caption: string, value: int}>
      */
-    private function playlistOptions(int $playerId): array
+    private function playlistOptions(int $playerId, int $selected): array
     {
         $options = [['caption' => '-', 'value' => 0]];
         if ($this->isMusicAssistantPlayer($playerId)) {
@@ -376,7 +447,6 @@ class MusicAssistantRoomButton extends IPSModule
             }
         }
         // Eine gespeicherte, nicht mehr angebotene Playlist bleibt sichtbar, statt still ersetzt zu werden.
-        $selected = $this->ReadPropertyInteger('StartPlaylist');
         if ($selected > 0 && !in_array($selected, array_column($options, 'value'), true)) {
             $options[] = ['caption' => sprintf($this->Translate('Not available (%d)'), $selected), 'value' => $selected];
         }

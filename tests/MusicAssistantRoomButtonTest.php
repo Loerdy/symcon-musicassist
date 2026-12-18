@@ -16,18 +16,21 @@ class MusicAssistantRoomButtonTest extends MusicAssistantTestCase
     private int $bathId;
     private int $officeId;
     private int $buttonId;
+    private int $longPressId;
 
     protected function setUp(): void
     {
         parent::setUp();
         IPS_CreateVariableProfile(self::PLAYLIST_PROFILE, VARIABLETYPE_INTEGER);
         IPS_SetVariableProfileAssociation(self::PLAYLIST_PROFILE, 4, '500 Tracks', '', -1);
+        IPS_SetVariableProfileAssociation(self::PLAYLIST_PROFILE, 9, 'Chill', '', -1);
 
         $this->connectionId = $this->createConnection();
         $this->authenticate($this->connectionId);
         $this->bathId = $this->createRoomPlayer('bath');
         $this->officeId = $this->createRoomPlayer('office');
         $this->buttonId = IPS_CreateVariable(VARIABLETYPE_BOOLEAN);
+        $this->longPressId = IPS_CreateVariable(VARIABLETYPE_BOOLEAN);
         MusicAssistantConnectionHttpStub::$responses['player_queues/get_active_queue'] = static function (array $args): array {
             $result = ['queue_id' => 'queue-' . $args['player_id']];
             return ['raw' => ['result' => $result], 'result' => $result, 'success' => true, 'http_code' => 200, 'body' => json_encode(['result' => $result])];
@@ -60,6 +63,8 @@ class MusicAssistantRoomButtonTest extends MusicAssistantTestCase
         $this->assertSame(204, $this->instanceStatus($this->createRoomButton(['SourcePlayerID' => $foreignPlayerId] + $this->defaults())));
         $this->assertSame(205, $this->instanceStatus($this->createRoomButton(['ButtonVariableID' => 99999] + $this->defaults())));
         $this->assertSame(206, $this->instanceStatus($this->createRoomButton(['LedVariableID' => $numberId] + $this->defaults())));
+        $this->assertSame(207, $this->instanceStatus($this->createRoomButton(['LongPressVariableID' => 99999] + $this->defaults())));
+        $this->assertSame(207, $this->instanceStatus($this->createRoomButton(['LongPressVariableID' => $this->buttonId] + $this->defaults())));
     }
 
     public function testFormOffersPlaylistsOfRoomPlayer(): void
@@ -67,11 +72,13 @@ class MusicAssistantRoomButtonTest extends MusicAssistantTestCase
         $roomButtonId = $this->createRoomButton($this->defaults());
 
         $form = json_decode(IPS\InstanceManager::getInstanceInterface($roomButtonId)->GetConfigurationForm(), true);
-        $select = array_values(array_filter($form['elements'], static function (array $element): bool {
-            return ($element['name'] ?? '') === 'StartPlaylist';
-        }))[0];
-
-        $this->assertSame([['caption' => '-', 'value' => 0], ['caption' => '500 Tracks', 'value' => 4]], $select['options']);
+        $expected = [['caption' => '-', 'value' => 0], ['caption' => '500 Tracks', 'value' => 4], ['caption' => 'Chill', 'value' => 9]];
+        foreach (['StartPlaylist', 'LongPressPlaylist'] as $name) {
+            $select = array_values(array_filter($form['elements'], static function (array $element) use ($name): bool {
+                return ($element['name'] ?? '') === $name;
+            }))[0];
+            $this->assertSame($expected, $select['options'], $name);
+        }
     }
 
     public function testButtonAndPlaybackOfRoomAreWatched(): void
@@ -84,6 +91,14 @@ class MusicAssistantRoomButtonTest extends MusicAssistantTestCase
         $this->assertSame([VM_UPDATE], $messages[$this->buttonId]);
         $this->assertSame([VM_UPDATE], $messages[$this->transportId($this->bathId)]);
         $this->assertArrayNotHasKey($this->transportId($this->officeId), $messages);
+        $this->assertArrayNotHasKey($this->longPressId, $messages);
+    }
+
+    public function testLongPressVariableIsWatchedWhenConfigured(): void
+    {
+        $roomButtonId = $this->createRoomButton($this->longPressDefaults());
+
+        $this->assertSame([VM_UPDATE], $this->roomButton($roomButtonId)->GetMessageListForTest()[$this->longPressId]);
     }
 
     // Tastendruck
@@ -200,6 +215,52 @@ class MusicAssistantRoomButtonTest extends MusicAssistantTestCase
         MASS_PressButton($roomButtonId);
     }
 
+    // Langer Druck
+
+    public function testLongPressStartsSecondPlaylistDelayedByTimer(): void
+    {
+        $roomButtonId = $this->createRoomButton($this->longPressDefaults());
+        $this->simulateHttpResult('player_queues/play_media', null);
+
+        $this->roomButton($roomButtonId)->MessageSink(1, $this->longPressId, VM_UPDATE, [true, false, false]);
+        $this->assertSame([], $this->httpCalls());
+
+        IPS_RequestAction($roomButtonId, 'Process', 0);
+
+        $this->assertCount(1, array_filter($this->httpCalls(), static function (array $call): bool {
+            return $call['command'] === 'player_queues/play_media';
+        }));
+        $this->assertSame('library://playlist/9', $this->lastCall('player_queues/play_media')['args']['media']);
+    }
+
+    public function testLongPressReplacesTakenOverPlaybackAndNextPressOnlyStops(): void
+    {
+        $roomButtonId = $this->createRoomButton($this->longPressDefaults());
+        $this->simulateHttpResult('player_queues/transfer', null);
+        $this->simulateHttpResult('player_queues/play_media', null);
+        $this->setTransport($this->officeId, self::PLAYING);
+        MASS_PressButton($roomButtonId);
+        $this->setTransport($this->officeId, self::IDLE);
+        $this->setTransport($this->bathId, self::PLAYING);
+
+        $this->clearHttpCalls();
+        MASS_PressButtonLong($roomButtonId);
+        $this->assertSame('library://playlist/9', $this->lastCall('player_queues/play_media')['args']['media']);
+
+        $this->clearHttpCalls();
+        MASS_PressButton($roomButtonId);
+        $this->assertSame([['command' => 'players/cmd/stop', 'args' => ['player_id' => 'bath']]], $this->httpCalls());
+    }
+
+    public function testLongPressWithoutPlaylistDoesNothing(): void
+    {
+        $roomButtonId = $this->createRoomButton(['LongPressVariableID' => $this->longPressId] + $this->defaults());
+
+        MASS_PressButtonLong($roomButtonId);
+
+        $this->assertSame([], $this->httpCalls());
+    }
+
     // LED
 
     public function testLedFollowsPlaybackOfRoom(): void
@@ -241,12 +302,20 @@ class MusicAssistantRoomButtonTest extends MusicAssistantTestCase
         ];
     }
 
+    private function longPressDefaults(): array
+    {
+        return ['LongPressVariableID' => $this->longPressId, 'LongPressPlaylist' => 9] + $this->defaults();
+    }
+
     private function createRoomPlayer(string $playerId): int
     {
         $instanceId = IPS_CreateInstance(self::PLAYER_MODULE_ID);
         IPS_SetProperty($instanceId, 'PlayerID', $playerId);
         IPS_SetProperty($instanceId, 'PlaylistProfile', self::PLAYLIST_PROFILE);
-        IPS_SetProperty($instanceId, 'PlaylistMap', json_encode(['4' => ['uri' => 'library://playlist/4', 'provider_mappings' => []]]));
+        IPS_SetProperty($instanceId, 'PlaylistMap', json_encode([
+            '4' => ['uri' => 'library://playlist/4', 'provider_mappings' => []],
+            '9' => ['uri' => 'library://playlist/9', 'provider_mappings' => []]
+        ]));
         IPS_ConnectInstance($instanceId, $this->connectionId);
         IPS_ApplyChanges($instanceId);
 

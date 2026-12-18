@@ -89,6 +89,7 @@ Eine `MusicAssistant Room Button`-Instanz (Raumtaster) verbindet einen Wandtaste
 - Ein Druck übernimmt die Wiedergabe des Quell-Players (etwa des Arbeitszimmers), wenn dort Musik läuft. Läuft dort nichts, startet im Raum die gewählte Playlist.
 - Der nächste Druck gibt übernommene Musik an den Quell-Player zurück. Spielt dieser inzwischen etwas anderes oder wurde die Playlist gestartet, wird die Wiedergabe im Raum nur gestoppt.
 - Als Taster dient eine beliebige Variable, die bei jedem Druck aktualisiert wird, etwa der kurze Tastendruck eines Homematic-Tasters. Ein eigenes Ereignis oder Skript ist nicht nötig.
+- Optional startet ein langer Druck (eigene Variable, etwa der lange Tastendruck desselben Homematic-Tasters) im Raum sofort eine zweite Playlist und ersetzt, was dort gerade läuft – auch übernommene Musik. Der nächste kurze Druck stoppt die Wiedergabe dann nur.
 - Optional leuchtet eine LED am Taster (Boolean-Variable mit Aktion), solange im Raum Musik läuft – auch wenn die Wiedergabe über App, Kachel oder Skript gestartet oder gestoppt wird.
 - Der Quell-Player ist optional; ohne ihn startet und stoppt der Taster nur die Playlist. Raum- und Quell-Player müssen an derselben `MusicAssistant Connection` hängen.
 - Pausierte Wiedergabe gilt standardmäßig als nicht laufend; mit „Pausierte Wiedergabe zählt als laufend“ wird sie wie laufende Musik behandelt.
@@ -210,7 +211,11 @@ MASS_GroupVolumeUp($playerId);
 MASS_PressButton($InstanceID);
 ```
 
-`MASS_PressButton()` löst den Raumtaster aus, als wäre er gedrückt worden. Ist die Instanz nicht vollständig konfiguriert, wird eine Exception ausgelöst.
+```php
+MASS_PressButtonLong($InstanceID);
+```
+
+`MASS_PressButton()` löst den Raumtaster aus, als wäre er kurz gedrückt worden, `MASS_PressButtonLong()` wie ein langer Druck. Ist die Instanz nicht vollständig konfiguriert, wird eine Exception ausgelöst.
 
 ### Configurator
 
@@ -354,6 +359,7 @@ A `MusicAssistant Room Button` instance connects a wall button to the player of 
 - A press takes over the playback of the source player (for example the study) if it is playing. If nothing is playing there, the selected playlist starts in the room.
 - The next press returns taken over playback to the source player. If the source is playing something else by then, or if the playlist was started, the playback in the room is only stopped.
 - Any variable that is updated on each press can serve as button, for example the short press of a Homematic button. No own event or script is needed.
+- Optionally, a long press (own variable, for example the long press of the same Homematic button) immediately starts a second playlist in the room and replaces whatever is playing there – including taken over playback. The next short press then only stops the playback.
 - Optionally, an LED on the button (boolean variable with an action) is on while the room is playing – also when the playback is started or stopped through the app, the tile or a script.
 - The source player is optional; without it, the button only starts and stops the playlist. Room and source player must be attached to the same `MusicAssistant Connection`.
 - Paused playback counts as not playing by default; with "Paused playback counts as playing" it is treated like playing music.
@@ -475,7 +481,11 @@ MASS_GroupVolumeUp($playerId);
 MASS_PressButton($InstanceID);
 ```
 
-`MASS_PressButton()` triggers the room button as if it had been pressed. If the instance is not configured completely, an exception is thrown.
+```php
+MASS_PressButtonLong($InstanceID);
+```
+
+`MASS_PressButton()` triggers the room button as if it had been pressed shortly, `MASS_PressButtonLong()` like a long press. If the instance is not configured completely, an exception is thrown.
 
 ### Configurator
 
