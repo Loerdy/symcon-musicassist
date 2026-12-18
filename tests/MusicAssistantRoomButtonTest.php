@@ -8,6 +8,8 @@ class MusicAssistantRoomButtonTest extends MusicAssistantTestCase
 {
     private const ROOM_BUTTON_MODULE_ID = '{1157B89A-A0BB-DDE5-2B6D-01BC5765C24A}';
     private const PLAYLIST_PROFILE = 'MA.Playlists.roombutton';
+    private const RADIO_PROFILE = 'MA.Radios.roombutton';
+    private const CONNECTION_EVENT = '{3D0660F0-556B-7070-DA8E-CD7C6D19595C}';
     private const PLAYING = 2;
     private const PAUSED = 3;
     private const IDLE = 1;
@@ -24,6 +26,9 @@ class MusicAssistantRoomButtonTest extends MusicAssistantTestCase
         IPS_CreateVariableProfile(self::PLAYLIST_PROFILE, VARIABLETYPE_INTEGER);
         IPS_SetVariableProfileAssociation(self::PLAYLIST_PROFILE, 4, '500 Tracks', '', -1);
         IPS_SetVariableProfileAssociation(self::PLAYLIST_PROFILE, 9, 'Chill', '', -1);
+        IPS_CreateVariableProfile(self::RADIO_PROFILE, VARIABLETYPE_INTEGER);
+        IPS_SetVariableProfileAssociation(self::RADIO_PROFILE, 7, 'Radio Bob', '', -1);
+        IPS_SetVariableProfileAssociation(self::RADIO_PROFILE, 8, 'SWR3', '', -1);
 
         $this->connectionId = $this->createConnection();
         $this->authenticate($this->connectionId);
@@ -261,6 +266,172 @@ class MusicAssistantRoomButtonTest extends MusicAssistantTestCase
         $this->assertSame([], $this->httpCalls());
     }
 
+    // Radio
+
+    public function testPlayerReportsMediaTypeOfCurrentItem(): void
+    {
+        $this->assertSame('', MASS_GetMediaType($this->bathId));
+
+        $this->setMediaType($this->bathId, 'radio');
+        $this->assertSame('radio', MASS_GetMediaType($this->bathId));
+
+        $this->setMediaType($this->bathId, 'track');
+        $this->assertSame('track', MASS_GetMediaType($this->bathId));
+
+        $this->setMediaType($this->bathId, null);
+        $this->assertSame('', MASS_GetMediaType($this->bathId));
+    }
+
+    public function testRadioButtonIgnoresSourcePlayer(): void
+    {
+        // Auch ein ungültiger, noch eingetragener Quell-Player stört einen Radiotaster nicht.
+        $roomButtonId = $this->createRoomButton(['SourcePlayerID' => $this->bathId] + $this->radioDefaults());
+
+        $this->assertSame(102, $this->instanceStatus($roomButtonId));
+    }
+
+    public function testFormShowsFieldsOfContent(): void
+    {
+        $radioForm = $this->formElements($this->createRoomButton($this->radioDefaults()));
+        $musicForm = $this->formElements($this->createRoomButton($this->defaults()));
+
+        $this->assertSame(
+            [['caption' => '-', 'value' => 0], ['caption' => 'Radio Bob', 'value' => 7], ['caption' => 'SWR3', 'value' => 8]],
+            $radioForm['StartRadio']['options']
+        );
+        foreach (['SourcePlayerID', 'StartPlaylist', 'LongPressPlaylist'] as $name) {
+            $this->assertFalse($radioForm[$name]['visible'], $name);
+            $this->assertTrue($musicForm[$name]['visible'], $name);
+        }
+        foreach (['StartRadio', 'LongPressRadio'] as $name) {
+            $this->assertTrue($radioForm[$name]['visible'], $name);
+            $this->assertFalse($musicForm[$name]['visible'], $name);
+        }
+    }
+
+    public function testRadioPressStartsStationAndNextPressStops(): void
+    {
+        $roomButtonId = $this->createRoomButton($this->radioDefaults());
+        $this->simulateHttpResult('player_queues/play_media', null);
+
+        MASS_PressButton($roomButtonId);
+        $this->assertSame('library://radio/7', $this->lastCall('player_queues/play_media')['args']['media']);
+
+        $this->setMediaType($this->bathId, 'radio');
+        $this->setTransport($this->bathId, self::PLAYING);
+        $this->clearHttpCalls();
+        MASS_PressButton($roomButtonId);
+
+        $this->assertSame([['command' => 'players/cmd/stop', 'args' => ['player_id' => 'bath']]], $this->httpCalls());
+    }
+
+    public function testRadioPressReplacesMusicWithoutTakingOver(): void
+    {
+        $roomButtonId = $this->createRoomButton($this->radioDefaults());
+        $this->simulateHttpResult('player_queues/play_media', null);
+        $this->setMediaType($this->bathId, 'track');
+        $this->setTransport($this->bathId, self::PLAYING);
+        $this->setTransport($this->officeId, self::PLAYING);
+        $this->clearHttpCalls();
+
+        MASS_PressButton($roomButtonId);
+
+        $this->assertSame(['player_queues/get_active_queue', 'player_queues/play_media'], array_column($this->httpCalls(), 'command'));
+        $this->assertSame('library://radio/7', $this->lastCall('player_queues/play_media')['args']['media']);
+    }
+
+    public function testRadioLongPressSwitchesToSecondStation(): void
+    {
+        $roomButtonId = $this->createRoomButton(['LongPressVariableID' => $this->longPressId, 'LongPressRadio' => 8] + $this->radioDefaults());
+        $this->simulateHttpResult('player_queues/play_media', null);
+        $this->setMediaType($this->bathId, 'radio');
+        $this->setTransport($this->bathId, self::PLAYING);
+        $this->clearHttpCalls();
+
+        MASS_PressButtonLong($roomButtonId);
+
+        $this->assertSame(['player_queues/get_active_queue', 'player_queues/play_media'], array_column($this->httpCalls(), 'command'));
+        $this->assertSame('library://radio/8', $this->lastCall('player_queues/play_media')['args']['media']);
+    }
+
+    public function testMusicPressReplacesRadio(): void
+    {
+        $roomButtonId = $this->createRoomButton($this->defaults());
+        $this->simulateHttpResult('player_queues/transfer', null);
+        $this->setMediaType($this->bathId, 'radio');
+        $this->setTransport($this->bathId, self::PLAYING);
+        $this->setTransport($this->officeId, self::PLAYING);
+        $this->clearHttpCalls();
+
+        MASS_PressButton($roomButtonId);
+
+        $this->assertSame(['player_queues/get_active_queue', 'player_queues/get_active_queue', 'player_queues/transfer'], array_column($this->httpCalls(), 'command'));
+        $this->assertSame('queue-office', $this->lastCall('player_queues/transfer')['args']['source_queue_id']);
+    }
+
+    public function testRadioReplacingTakenOverMusicPreventsReturn(): void
+    {
+        $roomButtonId = $this->createRoomButton($this->defaults());
+        $this->simulateHttpResult('player_queues/transfer', null);
+        $this->setTransport($this->officeId, self::PLAYING);
+        MASS_PressButton($roomButtonId);
+        $this->setTransport($this->officeId, self::IDLE);
+
+        // Der Radiotaster ersetzt die übernommene Musik; der Musiktaster bemerkt das am Titel.
+        $this->setMediaType($this->bathId, 'radio');
+        $this->setTransport($this->bathId, self::PLAYING);
+        $this->roomButton($roomButtonId)->MessageSink(1, IPS_GetObjectIDByIdent('NowTitle', $this->bathId), VM_UPDATE, ['Title radio', true, '']);
+        IPS_RequestAction($roomButtonId, 'Process', 0);
+
+        // Danach wird in der App wieder Musik gestartet: der Musiktaster stoppt sie, statt sie ins Zimmer zu schicken.
+        $this->setMediaType($this->bathId, 'track');
+        $this->clearHttpCalls();
+        MASS_PressButton($roomButtonId);
+
+        $this->assertSame([['command' => 'players/cmd/stop', 'args' => ['player_id' => 'bath']]], $this->httpCalls());
+    }
+
+    public function testStateOfRoomIsWatchedWithoutLed(): void
+    {
+        $messages = $this->roomButton($this->createRoomButton($this->defaults()))->GetMessageListForTest();
+
+        $this->assertSame([VM_UPDATE], $messages[$this->transportId($this->bathId)]);
+        $this->assertSame([VM_UPDATE], $messages[IPS_GetObjectIDByIdent('NowTitle', $this->bathId)]);
+    }
+
+    public function testLedsShowOnlyTheirOwnContent(): void
+    {
+        $musicLedId = $this->createLed();
+        $radioLedId = IPS_GetObjectIDByIdent('Mute', $this->createRoomPlayer('led2'));
+        $musicButtonId = $this->createRoomButton(['LedVariableID' => $musicLedId] + $this->defaults());
+        $radioButtonId = $this->createRoomButton(['ButtonVariableID' => $this->longPressId, 'LedVariableID' => $radioLedId] + $this->radioDefaults());
+
+        $this->setMediaType($this->bathId, 'radio');
+        $this->setTransport($this->bathId, self::PLAYING);
+        $this->clearHttpCalls();
+        IPS_RequestAction($musicButtonId, 'Process', 0);
+        $this->roomButton($musicButtonId)->MessageSink(1, $this->transportId($this->bathId), VM_UPDATE, [self::PLAYING, true, self::IDLE]);
+        IPS_RequestAction($musicButtonId, 'Process', 0);
+        $this->roomButton($radioButtonId)->MessageSink(1, $this->transportId($this->bathId), VM_UPDATE, [self::PLAYING, true, self::IDLE]);
+        IPS_RequestAction($radioButtonId, 'Process', 0);
+
+        $this->assertSame([['command' => 'players/cmd/volume_mute', 'args' => ['player_id' => 'led2', 'muted' => true]]], $this->httpCalls());
+
+        // Musik ersetzt das Radio: die Musik-LED geht an. Die Radio-LED geht aus.
+        SetValue($radioLedId, true);
+        $this->setMediaType($this->bathId, 'track');
+        $this->clearHttpCalls();
+        $this->roomButton($musicButtonId)->MessageSink(1, IPS_GetObjectIDByIdent('NowTitle', $this->bathId), VM_UPDATE, ['Title track', true, '']);
+        IPS_RequestAction($musicButtonId, 'Process', 0);
+        $this->roomButton($radioButtonId)->MessageSink(1, IPS_GetObjectIDByIdent('NowTitle', $this->bathId), VM_UPDATE, ['Title track', true, '']);
+        IPS_RequestAction($radioButtonId, 'Process', 0);
+
+        $this->assertSame([
+            ['command' => 'players/cmd/volume_mute', 'args' => ['player_id' => 'led', 'muted' => true]],
+            ['command' => 'players/cmd/volume_mute', 'args' => ['player_id' => 'led2', 'muted' => false]]
+        ], $this->httpCalls());
+    }
+
     // LED
 
     public function testLedFollowsPlaybackOfRoom(): void
@@ -302,6 +473,43 @@ class MusicAssistantRoomButtonTest extends MusicAssistantTestCase
         ];
     }
 
+    private function radioDefaults(): array
+    {
+        return [
+            'RoomPlayerID'     => $this->bathId,
+            'ButtonVariableID' => $this->buttonId,
+            'Content'          => 1,
+            'StartRadio'       => 7
+        ];
+    }
+
+    private function setMediaType(int $playerInstanceId, ?string $mediaType): void
+    {
+        $playerId = IPS_GetProperty($playerInstanceId, 'PlayerID');
+        $item = $mediaType === null
+            ? null
+            : ['queue_item_id' => 'item-' . $mediaType, 'media_item' => ['media_type' => $mediaType, 'name' => 'Title ' . $mediaType]];
+        IPS\InstanceManager::getInstanceInterface($playerInstanceId)->ReceiveData(json_encode([
+            'DataID'    => self::CONNECTION_EVENT,
+            'Event'     => 'queue_updated',
+            'ObjectID'  => 'queue-' . $playerId,
+            'PlayerIDs' => [$playerId],
+            'Data'      => ['current_item' => $item]
+        ]));
+    }
+
+    private function formElements(int $instanceId): array
+    {
+        $form = json_decode(IPS\InstanceManager::getInstanceInterface($instanceId)->GetConfigurationForm(), true);
+        $elements = [];
+        foreach ($form['elements'] as $element) {
+            if (isset($element['name'])) {
+                $elements[$element['name']] = $element;
+            }
+        }
+        return $elements;
+    }
+
     private function longPressDefaults(): array
     {
         return ['LongPressVariableID' => $this->longPressId, 'LongPressPlaylist' => 9] + $this->defaults();
@@ -312,6 +520,11 @@ class MusicAssistantRoomButtonTest extends MusicAssistantTestCase
         $instanceId = IPS_CreateInstance(self::PLAYER_MODULE_ID);
         IPS_SetProperty($instanceId, 'PlayerID', $playerId);
         IPS_SetProperty($instanceId, 'PlaylistProfile', self::PLAYLIST_PROFILE);
+        IPS_SetProperty($instanceId, 'RadioProfile', self::RADIO_PROFILE);
+        IPS_SetProperty($instanceId, 'RadioMap', json_encode([
+            '7' => 'library://radio/7',
+            '8' => 'library://radio/8'
+        ]));
         IPS_SetProperty($instanceId, 'PlaylistMap', json_encode([
             '4' => ['uri' => 'library://playlist/4', 'provider_mappings' => []],
             '9' => ['uri' => 'library://playlist/9', 'provider_mappings' => []]

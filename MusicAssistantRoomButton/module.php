@@ -4,8 +4,10 @@ declare(strict_types=1);
 require_once __DIR__ . '/../libs/MusicAssistantSelectionOptions.php';
 
 /**
- * Taster eines Raums: Ein Druck übernimmt die laufende Wiedergabe eines Quell-Players oder startet eine Playlist;
- * der nächste Druck gibt übernommene Musik zurück bzw. stoppt die selbst gestartete. Eine LED folgt der Wiedergabe.
+ * Taster eines Raums für Musik oder Radio. Musik: Ein Druck übernimmt die laufende Wiedergabe eines Quell-Players oder
+ * startet eine Playlist; der nächste Druck gibt übernommene Musik zurück bzw. stoppt sie. Radio: Ein Druck startet einen
+ * Sender, der nächste stoppt ihn. Läuft im Raum die jeweils andere Art, wird sie ersetzt. Eine LED zeigt, ob im Raum
+ * die Art dieses Tasters läuft; so können sich Musik- und Radiotaster desselben Raums nicht gegenseitig stören.
  */
 class MusicAssistantRoomButton extends IPSModule
 {
@@ -19,6 +21,10 @@ class MusicAssistantRoomButton extends IPSModule
     private const MODE_NONE = '';
     private const MODE_TRANSFERRED = 'transferred';
     private const MODE_STARTED = 'started';
+    private const CONTENT_MUSIC = 0;
+    private const CONTENT_RADIO = 1;
+    // Medientyp laut Music Assistant (MediaType), den der Player über MASS_GetMediaType() meldet.
+    private const MEDIA_TYPE_RADIO = 'radio';
     // Tastendruck und LED werden kurz verzögert über den Timer verarbeitet, damit MessageSink nicht auf HTTP wartet.
     private const PROCESS_DELAY = 100;
     private const SEMAPHORE_TIMEOUT = 15000;
@@ -35,11 +41,14 @@ class MusicAssistantRoomButton extends IPSModule
         parent::Create();
 
         $this->RegisterPropertyInteger('RoomPlayerID', 0);
+        $this->RegisterPropertyInteger('Content', self::CONTENT_MUSIC);
         $this->RegisterPropertyInteger('ButtonVariableID', 0);
         $this->RegisterPropertyInteger('SourcePlayerID', 0);
         $this->RegisterPropertyInteger('StartPlaylist', 0);
         $this->RegisterPropertyInteger('LongPressVariableID', 0);
         $this->RegisterPropertyInteger('LongPressPlaylist', 0);
+        $this->RegisterPropertyInteger('StartRadio', 0);
+        $this->RegisterPropertyInteger('LongPressRadio', 0);
         $this->RegisterPropertyInteger('LedVariableID', 0);
         $this->RegisterPropertyBoolean('PauseCountsAsPlaying', false);
 
@@ -81,7 +90,7 @@ class MusicAssistantRoomButton extends IPSModule
             $this->schedule('PendingPress');
         } elseif ($SenderID === $this->ReadPropertyInteger('LongPressVariableID')) {
             $this->schedule('PendingLongPress');
-        } elseif ($SenderID === $this->transportVariableId($this->ReadPropertyInteger('RoomPlayerID'))) {
+        } elseif (in_array($SenderID, $this->stateVariableIds($this->ReadPropertyInteger('RoomPlayerID')), true)) {
             $this->schedule('PendingLed');
         }
     }
@@ -89,6 +98,7 @@ class MusicAssistantRoomButton extends IPSModule
     public function GetConfigurationForm(): string
     {
         $roomPlayerId = $this->ReadPropertyInteger('RoomPlayerID');
+        $music = $this->ReadPropertyInteger('Content') !== self::CONTENT_RADIO;
         $form = [
             'elements' => [
                 [
@@ -99,6 +109,16 @@ class MusicAssistantRoomButton extends IPSModule
                     'onChange'     => 'IPS_RequestAction($id, "LoadPlaylists", $RoomPlayerID);'
                 ],
                 [
+                    'type'     => 'Select',
+                    'name'     => 'Content',
+                    'caption'  => 'Button plays',
+                    'options'  => [
+                        ['caption' => 'Music (playlist or take over)', 'value' => self::CONTENT_MUSIC],
+                        ['caption' => 'Radio', 'value' => self::CONTENT_RADIO]
+                    ],
+                    'onChange' => 'IPS_RequestAction($id, "ChangeContent", $Content);'
+                ],
+                [
                     'type'    => 'SelectVariable',
                     'name'    => 'ButtonVariableID',
                     'caption' => 'Button (variable that is updated on each press)'
@@ -107,13 +127,22 @@ class MusicAssistantRoomButton extends IPSModule
                     'type'         => 'SelectInstance',
                     'name'         => 'SourcePlayerID',
                     'caption'      => 'Take over playback from (optional)',
-                    'validModules' => [self::PLAYER_MODULE_ID]
+                    'validModules' => [self::PLAYER_MODULE_ID],
+                    'visible'      => $music
                 ],
                 [
                     'type'    => 'Select',
                     'name'    => 'StartPlaylist',
                     'caption' => 'Playlist if nothing is taken over',
-                    'options' => $this->playlistOptions($roomPlayerId, $this->ReadPropertyInteger('StartPlaylist'))
+                    'options' => $this->mediaOptions($roomPlayerId, 'Playlist', $this->ReadPropertyInteger('StartPlaylist')),
+                    'visible' => $music
+                ],
+                [
+                    'type'    => 'Select',
+                    'name'    => 'StartRadio',
+                    'caption' => 'Station',
+                    'options' => $this->mediaOptions($roomPlayerId, 'Radio', $this->ReadPropertyInteger('StartRadio')),
+                    'visible' => !$music
                 ],
                 [
                     'type'    => 'SelectVariable',
@@ -124,7 +153,15 @@ class MusicAssistantRoomButton extends IPSModule
                     'type'    => 'Select',
                     'name'    => 'LongPressPlaylist',
                     'caption' => 'Playlist for long press',
-                    'options' => $this->playlistOptions($roomPlayerId, $this->ReadPropertyInteger('LongPressPlaylist'))
+                    'options' => $this->mediaOptions($roomPlayerId, 'Playlist', $this->ReadPropertyInteger('LongPressPlaylist')),
+                    'visible' => $music
+                ],
+                [
+                    'type'    => 'Select',
+                    'name'    => 'LongPressRadio',
+                    'caption' => 'Station for long press',
+                    'options' => $this->mediaOptions($roomPlayerId, 'Radio', $this->ReadPropertyInteger('LongPressRadio')),
+                    'visible' => !$music
                 ],
                 [
                     'type'               => 'SelectVariable',
@@ -140,7 +177,7 @@ class MusicAssistantRoomButton extends IPSModule
                 ],
                 [
                     'type'    => 'Label',
-                    'caption' => 'A press takes over the playback of the source player if it is playing, otherwise it starts the playlist. The next press returns taken over playback to the source, or stops the playback. A long press always starts the playlist for long press in this room and replaces what is playing there. The LED is on while this room is playing.'
+                    'caption' => 'Music: A press takes over the playback of the source player if it is playing, otherwise it starts the playlist. The next press returns taken over playback to the source, or stops the playback. Radio: A press starts the station, the next press stops it. A long press always starts the second playlist or station. If the other kind is playing in this room (radio instead of music or vice versa), a press replaces it. The LED is on while this kind is playing in this room.'
                 ]
             ],
             'actions' => [
@@ -177,12 +214,21 @@ class MusicAssistantRoomButton extends IPSModule
                 break;
 
             case 'LoadPlaylists':
-                $this->UpdateFormField('StartPlaylist', 'options', json_encode(
-                    $this->playlistOptions((int)$Value, $this->ReadPropertyInteger('StartPlaylist'))
-                ));
-                $this->UpdateFormField('LongPressPlaylist', 'options', json_encode(
-                    $this->playlistOptions((int)$Value, $this->ReadPropertyInteger('LongPressPlaylist'))
-                ));
+                foreach (['StartPlaylist' => 'Playlist', 'LongPressPlaylist' => 'Playlist', 'StartRadio' => 'Radio', 'LongPressRadio' => 'Radio'] as $field => $ident) {
+                    $this->UpdateFormField($field, 'options', json_encode(
+                        $this->mediaOptions((int)$Value, $ident, $this->ReadPropertyInteger($field))
+                    ));
+                }
+                break;
+
+            case 'ChangeContent':
+                $music = (int)$Value !== self::CONTENT_RADIO;
+                foreach (['SourcePlayerID', 'StartPlaylist', 'LongPressPlaylist'] as $field) {
+                    $this->UpdateFormField($field, 'visible', $music);
+                }
+                foreach (['StartRadio', 'LongPressRadio'] as $field) {
+                    $this->UpdateFormField($field, 'visible', !$music);
+                }
                 break;
 
             default:
@@ -251,7 +297,7 @@ class MusicAssistantRoomButton extends IPSModule
         }
         if ($led) {
             try {
-                $this->syncLed();
+                $this->syncState();
             } catch (Throwable $e) {
                 $this->SendDebug('LED failed', $e->getMessage(), 0);
                 $this->LogMessage(sprintf($this->Translate('Switching the LED failed: %s'), $e->getMessage()), KL_ERROR);
@@ -261,11 +307,16 @@ class MusicAssistantRoomButton extends IPSModule
 
     private function handlePress(): void
     {
+        if ($this->isRadioButton()) {
+            $this->handleRadioPress();
+            return;
+        }
         $roomPlayerId = $this->ReadPropertyInteger('RoomPlayerID');
         $sourcePlayerId = $this->ReadPropertyInteger('SourcePlayerID');
         $mode = $this->ReadAttributeString('Mode');
 
-        if ($this->isPlaying($roomPlayerId)) {
+        // Läuft Radio, zählt das hier nicht als Musik: der Druck ersetzt es wie bei Stille.
+        if ($this->ownContentPlays()) {
             // Übernommene Musik nur zurückgeben, wenn die Quelle inzwischen nichts anderes spielt.
             if ($mode === self::MODE_TRANSFERRED && $sourcePlayerId > 0 && !$this->isPlaying($sourcePlayerId)) {
                 MASS_TransferPlayback($roomPlayerId, $sourcePlayerId);
@@ -298,18 +349,48 @@ class MusicAssistantRoomButton extends IPSModule
         $this->SendDebug('Press', 'Playlist gestartet: ' . $playlist, 0);
     }
 
-    // Startet immer die Playlist für den langen Druck und ersetzt, was im Raum läuft (auch übernommene Musik).
-    private function handleLongPress(): void
+    private function handleRadioPress(): void
     {
-        $playlist = $this->ReadPropertyInteger('LongPressPlaylist');
-        if ($playlist <= 0) {
-            $this->SendDebug('Long press', 'Keine Playlist für den langen Druck ausgewählt; nichts gestartet', 0);
+        $roomPlayerId = $this->ReadPropertyInteger('RoomPlayerID');
+        if ($this->ownContentPlays()) {
+            IPS_RequestAction($roomPlayerId, 'Transport', self::TRANSPORT_STOP);
+            $this->WriteAttributeString('Mode', self::MODE_NONE);
+            $this->SendDebug('Press', 'Radio gestoppt', 0);
             return;
         }
-        // Der Player löst die Playlist selbst auf und protokolliert Fehler beim Start.
-        IPS_RequestAction($this->ReadPropertyInteger('RoomPlayerID'), 'Playlist', $playlist);
+        $this->startMedia('Press', 'StartRadio');
+    }
+
+    // Startet immer die zweite Playlist bzw. den zweiten Sender und ersetzt, was im Raum läuft (auch übernommene Musik).
+    private function handleLongPress(): void
+    {
+        $this->startMedia('Long press', $this->isRadioButton() ? 'LongPressRadio' : 'LongPressPlaylist');
+    }
+
+    private function startMedia(string $debugTag, string $property): void
+    {
+        $itemId = $this->ReadPropertyInteger($property);
+        if ($itemId <= 0) {
+            $this->SendDebug($debugTag, 'Keine Auswahl in ' . $property . '; nichts gestartet', 0);
+            return;
+        }
+        $ident = $this->isRadioButton() ? 'Radio' : 'Playlist';
+        // Der Player löst Playlist bzw. Sender selbst auf und protokolliert Fehler beim Start.
+        IPS_RequestAction($this->ReadPropertyInteger('RoomPlayerID'), $ident, $itemId);
         $this->WriteAttributeString('Mode', self::MODE_STARTED);
-        $this->SendDebug('Long press', 'Playlist gestartet: ' . $playlist, 0);
+        $this->SendDebug($debugTag, $ident . ' gestartet: ' . $itemId, 0);
+    }
+
+    private function syncState(): void
+    {
+        $roomPlayerId = $this->ReadPropertyInteger('RoomPlayerID');
+        // Hat Radio die Musik ersetzt, gibt es nichts mehr an die Quelle zurückzugeben.
+        if (!$this->isRadioButton() && $this->ReadAttributeString('Mode') !== self::MODE_NONE
+            && $this->isPlaying($roomPlayerId) && $this->roomPlaysRadio()) {
+            $this->WriteAttributeString('Mode', self::MODE_NONE);
+            $this->SendDebug('State', 'Radio ersetzt die Musik; Übernahme vergessen', 0);
+        }
+        $this->syncLed();
     }
 
     private function syncLed(): void
@@ -318,12 +399,29 @@ class MusicAssistantRoomButton extends IPSModule
         if ($ledId <= 0) {
             return;
         }
-        $on = $this->isPlaying($this->ReadPropertyInteger('RoomPlayerID'));
+        $on = $this->ownContentPlays();
         // Nur bei Abweichung schalten, um unnötige Funkbefehle zu vermeiden.
         if ((bool)GetValue($ledId) !== $on) {
             RequestAction($ledId, $on);
             $this->SendDebug('LED', $on ? 'an' : 'aus', 0);
         }
+    }
+
+    private function isRadioButton(): bool
+    {
+        return $this->ReadPropertyInteger('Content') === self::CONTENT_RADIO;
+    }
+
+    // Läuft im Raum die Art dieses Tasters? Alles außer Radio gilt als Musik.
+    private function ownContentPlays(): bool
+    {
+        return $this->isPlaying($this->ReadPropertyInteger('RoomPlayerID'))
+            && $this->roomPlaysRadio() === $this->isRadioButton();
+    }
+
+    private function roomPlaysRadio(): bool
+    {
+        return MASS_GetMediaType($this->ReadPropertyInteger('RoomPlayerID')) === self::MEDIA_TYPE_RADIO;
     }
 
     private function isPlaying(int $playerId): bool
@@ -346,6 +444,24 @@ class MusicAssistantRoomButton extends IPSModule
         return is_int($variableId) ? $variableId : 0;
     }
 
+    /**
+     * Variablen des Raum-Players, deren Aktualisierung LED und Zustand neu bewertet: Wiedergabe und Titel
+     * (der Titel ändert sich auch, wenn Radio Musik ersetzt, ohne dass die Wiedergabe anhält).
+     *
+     * @return int[]
+     */
+    private function stateVariableIds(int $playerId): array
+    {
+        $ids = [];
+        foreach (['Transport', 'NowTitle'] as $ident) {
+            $variableId = $playerId > 0 && IPS_InstanceExists($playerId) ? @IPS_GetObjectIDByIdent($ident, $playerId) : false;
+            if (is_int($variableId) && $variableId > 0) {
+                $ids[] = $variableId;
+            }
+        }
+        return $ids;
+    }
+
     private function configurationStatus(): int
     {
         $roomPlayerId = $this->ReadPropertyInteger('RoomPlayerID');
@@ -356,7 +472,8 @@ class MusicAssistantRoomButton extends IPSModule
         if (!$this->isMusicAssistantPlayer($roomPlayerId)) {
             return self::STATUS_INVALID_ROOM_PLAYER;
         }
-        $sourcePlayerId = $this->ReadPropertyInteger('SourcePlayerID');
+        // Ein Radiotaster übernimmt nichts; ein noch eingetragener Quell-Player wird ignoriert.
+        $sourcePlayerId = $this->isRadioButton() ? 0 : $this->ReadPropertyInteger('SourcePlayerID');
         if ($sourcePlayerId > 0) {
             if (!$this->isMusicAssistantPlayer($sourcePlayerId)) {
                 return self::STATUS_INVALID_SOURCE_PLAYER;
@@ -400,9 +517,9 @@ class MusicAssistantRoomButton extends IPSModule
             if ($this->ReadPropertyInteger('LongPressVariableID') > 0) {
                 $wanted[$this->ReadPropertyInteger('LongPressVariableID')] = true;
             }
-            $transportId = $this->transportVariableId($this->ReadPropertyInteger('RoomPlayerID'));
-            if ($this->ReadPropertyInteger('LedVariableID') > 0 && $transportId > 0) {
-                $wanted[$transportId] = true;
+            // Auch ohne LED: ein Musiktaster muss erkennen, wenn Radio übernommene Musik ersetzt.
+            foreach ($this->stateVariableIds($this->ReadPropertyInteger('RoomPlayerID')) as $variableId) {
+                $wanted[$variableId] = true;
             }
         }
         foreach ($this->GetMessageList() as $senderId => $messages) {
@@ -429,24 +546,25 @@ class MusicAssistantRoomButton extends IPSModule
     }
 
     /**
-     * Nur für das Formular: liest die Playlists aus dem Profil des gewählten Players.
+     * Nur für das Formular: liest die Playlists bzw. Sender ($ident „Playlist“ oder „Radio“) aus dem Profil des
+     * gewählten Players.
      *
      * @return array<int, array{caption: string, value: int}>
      */
-    private function playlistOptions(int $playerId, int $selected): array
+    private function mediaOptions(int $playerId, string $ident, int $selected): array
     {
         $options = [['caption' => '-', 'value' => 0]];
         if ($this->isMusicAssistantPlayer($playerId)) {
-            $variableId = @IPS_GetObjectIDByIdent('Playlist', $playerId);
-            $playlists = $this->readSelectionOptionsOfVariable(
+            $variableId = @IPS_GetObjectIDByIdent($ident, $playerId);
+            $items = $this->readSelectionOptionsOfVariable(
                 is_int($variableId) ? $variableId : 0,
-                (string)@IPS_GetProperty($playerId, 'PlaylistProfile')
+                (string)@IPS_GetProperty($playerId, $ident . 'Profile')
             ) ?? [];
-            foreach ($playlists as $playlist) {
-                $options[] = ['caption' => $playlist['label'], 'value' => $playlist['value']];
+            foreach ($items as $item) {
+                $options[] = ['caption' => $item['label'], 'value' => $item['value']];
             }
         }
-        // Eine gespeicherte, nicht mehr angebotene Playlist bleibt sichtbar, statt still ersetzt zu werden.
+        // Eine gespeicherte, nicht mehr angebotene Auswahl bleibt sichtbar, statt still ersetzt zu werden.
         if ($selected > 0 && !in_array($selected, array_column($options, 'value'), true)) {
             $options[] = ['caption' => sprintf($this->Translate('Not available (%d)'), $selected), 'value' => $selected];
         }

@@ -73,6 +73,8 @@ class MusicAssistantPlayer extends IPSModule
         $this->RegisterAttributeBoolean('CoverIsDefault', false);
         $this->RegisterAttributeBoolean('CoverVisibilityMigrated', false);
         $this->RegisterAttributeString('GroupMemberVolumeMap', '{}');
+        // Medientyp des aktuellen Queue-Elements (z. B. track, radio); für Raumtaster und Skripte.
+        $this->RegisterAttributeString('CurrentMediaType', '');
 
         $this->SetBuffer('ParentInstanceId', '0');
         $this->SetBuffer('RegisteredPlayerID', '');
@@ -476,10 +478,14 @@ class MusicAssistantPlayer extends IPSModule
                 && is_array($packet['Data'] ?? null)) {
                 $this->SendDebug('queue_updated', 'Passendes Queue-Event empfangen für QueueID=' . $packet['ObjectID'], 0);
                 $data = $packet['Data'];
+                $hasCurrentItem = array_key_exists('current_item', $data);
+                // Vor Transport und Titel, damit Raumtaster bei deren Aktualisierung schon den neuen Typ lesen.
+                if ($hasCurrentItem) {
+                    $this->updateMediaTypeFromQueueItem($data['current_item']);
+                }
                 if (array_key_exists('state', $data)) {
                     $this->updateTransportFromQueueState($data['state']);
                 }
-                $hasCurrentItem = array_key_exists('current_item', $data);
                 $isIdle = is_string($data['state'] ?? null)
                     && strtolower(trim($data['state'])) === 'idle';
                 if ($hasCurrentItem && ($data['current_item'] === null || !$isIdle)) {
@@ -1015,6 +1021,19 @@ class MusicAssistantPlayer extends IPSModule
         return $this->setIfChangedString('NowAlbum', $album) || $changed;
     }
 
+    private function updateMediaTypeFromQueueItem($currentItem): void
+    {
+        $mediaType = '';
+        if (is_array($currentItem) && is_array($currentItem['media_item'] ?? null)
+            && is_string($currentItem['media_item']['media_type'] ?? null)) {
+            $mediaType = strtolower(trim($currentItem['media_item']['media_type']));
+        }
+        if ($this->ReadAttributeString('CurrentMediaType') !== $mediaType) {
+            $this->WriteAttributeString('CurrentMediaType', $mediaType);
+            $this->SendDebug('queue_updated', 'Medientyp: ' . ($mediaType === '' ? '-' : $mediaType), 0);
+        }
+    }
+
     private function updateMetadataVisibilityFromQueueState($state): void
     {
         $normalizedState = is_string($state) ? strtolower(trim($state)) : '';
@@ -1099,6 +1118,12 @@ class MusicAssistantPlayer extends IPSModule
     public function TransferPlayback(int $TargetInstanceID): void
     {
         $this->transferPlaybackTo($TargetInstanceID);
+    }
+
+    // Medientyp des aktuellen Queue-Elements laut Music Assistant, z. B. „track“ oder „radio“; leer, wenn unbekannt.
+    public function GetMediaType(): string
+    {
+        return $this->ReadAttributeString('CurrentMediaType');
     }
 
     public function SetShuffle(bool $enabled): void

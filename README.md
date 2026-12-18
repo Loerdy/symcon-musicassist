@@ -90,6 +90,8 @@ Eine `MusicAssistant Room Button`-Instanz (Raumtaster) verbindet einen Wandtaste
 - Der nächste Druck gibt übernommene Musik an den Quell-Player zurück. Spielt dieser inzwischen etwas anderes oder wurde die Playlist gestartet, wird die Wiedergabe im Raum nur gestoppt.
 - Als Taster dient eine beliebige Variable, die bei jedem Druck aktualisiert wird, etwa der kurze Tastendruck eines Homematic-Tasters. Ein eigenes Ereignis oder Skript ist nicht nötig.
 - Optional startet ein langer Druck (eigene Variable, etwa der lange Tastendruck desselben Homematic-Tasters) im Raum sofort eine zweite Playlist und ersetzt, was dort gerade läuft – auch übernommene Musik. Der nächste kurze Druck stoppt die Wiedergabe dann nur.
+- Mit „Taster spielt: Radio“ startet der Taster stattdessen einen Sender aus dem Radio-Profil des Players (langer Druck: zweiter Sender); der nächste kurze Druck stoppt ihn. Ein Radiotaster übernimmt keine Musik.
+- Musik- und Radiotaster können im selben Raum nebeneinander arbeiten, etwa zwei Tasten eines Multitasters mit je einer Instanz. Läuft die jeweils andere Art, ersetzt ein Druck sie, statt sie zu stoppen. Jede LED leuchtet nur, solange die Art ihres Tasters läuft; als Radio gilt, was Music Assistant als Radiosender meldet, alles andere als Musik. Ersetzt Radio übernommene Musik, gibt der Musiktaster danach nichts mehr an den Quell-Player zurück.
 - Optional leuchtet eine LED am Taster (Boolean-Variable mit Aktion), solange im Raum Musik läuft – auch wenn die Wiedergabe über App, Kachel oder Skript gestartet oder gestoppt wird.
 - Der Quell-Player ist optional; ohne ihn startet und stoppt der Taster nur die Playlist. Raum- und Quell-Player müssen an derselben `MusicAssistant Connection` hängen.
 - Pausierte Wiedergabe gilt standardmäßig als nicht laufend; mit „Pausierte Wiedergabe zählt als laufend“ wird sie wie laufende Musik behandelt.
@@ -189,9 +191,10 @@ MASS_SetVolumeLevel($InstanceID, int $level);
 MASS_GroupVolumeUp($InstanceID);
 MASS_GroupVolumeDown($InstanceID);
 MASS_TransferPlayback($InstanceID, int $TargetInstanceID);
+MASS_GetMediaType($InstanceID);
 ```
 
-`MASS_SetRepeat()` entfernt führende und nachfolgende Leerzeichen, normalisiert den Modus auf Kleinschreibung und akzeptiert ausschließlich `off`, `one` und `all`. `MASS_SetVolumeLevel()` akzeptiert ausschließlich Werte von `0` bis `100`. Ungültige Werte werden von beiden Befehlen mit einer `InvalidArgumentException` abgelehnt; die Lautstärke wird nicht automatisch begrenzt. `MASS_TransferPlayback()` überträgt Warteschlange, Position und Wiedergabeeinstellungen auf eine andere Player-Instanz derselben Connection; das Ziel spielt weiter, wenn die Quelle gerade spielte, und die Quelle wird angehalten und geleert. Ein ungültiges Ziel wird mit einer `InvalidArgumentException` abgelehnt.
+`MASS_SetRepeat()` entfernt führende und nachfolgende Leerzeichen, normalisiert den Modus auf Kleinschreibung und akzeptiert ausschließlich `off`, `one` und `all`. `MASS_SetVolumeLevel()` akzeptiert ausschließlich Werte von `0` bis `100`. Ungültige Werte werden von beiden Befehlen mit einer `InvalidArgumentException` abgelehnt; die Lautstärke wird nicht automatisch begrenzt. `MASS_TransferPlayback()` überträgt Warteschlange, Position und Wiedergabeeinstellungen auf eine andere Player-Instanz derselben Connection; das Ziel spielt weiter, wenn die Quelle gerade spielte, und die Quelle wird angehalten und geleert. Ein ungültiges Ziel wird mit einer `InvalidArgumentException` abgelehnt. `MASS_GetMediaType()` liefert den Medientyp des aktuellen Elements laut Music Assistant, etwa `track` oder `radio`, und eine leere Zeichenkette, wenn er unbekannt ist.
 
 Beispiel:
 
@@ -360,6 +363,8 @@ A `MusicAssistant Room Button` instance connects a wall button to the player of 
 - The next press returns taken over playback to the source player. If the source is playing something else by then, or if the playlist was started, the playback in the room is only stopped.
 - Any variable that is updated on each press can serve as button, for example the short press of a Homematic button. No own event or script is needed.
 - Optionally, a long press (own variable, for example the long press of the same Homematic button) immediately starts a second playlist in the room and replaces whatever is playing there – including taken over playback. The next short press then only stops the playback.
+- With "Button plays: Radio", the button starts a station from the radio profile of the player instead (long press: second station); the next short press stops it. A radio button does not take over music.
+- Music and radio buttons can work side by side in the same room, for example two keys of a multi button with one instance each. If the other kind is playing, a press replaces it instead of stopping it. Each LED is only on while the kind of its button is playing; radio is what Music Assistant reports as a radio station, everything else counts as music. If radio replaces taken over music, the music button no longer returns anything to the source player.
 - Optionally, an LED on the button (boolean variable with an action) is on while the room is playing – also when the playback is started or stopped through the app, the tile or a script.
 - The source player is optional; without it, the button only starts and stops the playlist. Room and source player must be attached to the same `MusicAssistant Connection`.
 - Paused playback counts as not playing by default; with "Paused playback counts as playing" it is treated like playing music.
@@ -459,9 +464,10 @@ MASS_SetVolumeLevel($InstanceID, int $level);
 MASS_GroupVolumeUp($InstanceID);
 MASS_GroupVolumeDown($InstanceID);
 MASS_TransferPlayback($InstanceID, int $TargetInstanceID);
+MASS_GetMediaType($InstanceID);
 ```
 
-`MASS_SetRepeat()` trims leading and trailing whitespace, normalizes the mode to lowercase, and accepts only `off`, `one`, and `all`. `MASS_SetVolumeLevel()` accepts only values from `0` to `100`. Both commands reject invalid values with an `InvalidArgumentException`; the volume is not clamped automatically. `MASS_TransferPlayback()` moves the queue, position and play settings to another player instance of the same connection; the target continues playing if the source was playing, and the source is stopped and cleared. An invalid target is rejected with an `InvalidArgumentException`.
+`MASS_SetRepeat()` trims leading and trailing whitespace, normalizes the mode to lowercase, and accepts only `off`, `one`, and `all`. `MASS_SetVolumeLevel()` accepts only values from `0` to `100`. Both commands reject invalid values with an `InvalidArgumentException`; the volume is not clamped automatically. `MASS_TransferPlayback()` moves the queue, position and play settings to another player instance of the same connection; the target continues playing if the source was playing, and the source is stopped and cleared. An invalid target is rejected with an `InvalidArgumentException`. `MASS_GetMediaType()` returns the media type of the current item as reported by Music Assistant, for example `track` or `radio`, and an empty string if it is unknown.
 
 Example:
 

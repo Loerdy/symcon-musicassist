@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- Neues Modul `MusicAssistant Room Button` (Raumtaster): Ein Wandtaster übernimmt die laufende Wiedergabe eines Quell-Players in seinen Raum oder startet dort eine gewählte Playlist; der nächste Druck gibt übernommene Musik zurück bzw. stoppt die Wiedergabe. Optional folgt eine LED am Taster der Wiedergabe im Raum. Je Raum wird eine Instanz angelegt; ein eigenes Skript oder Ereignis ist nicht nötig. Optional startet ein langer Druck (eigene Variable) sofort eine zweite Playlist und ersetzt die laufende Wiedergabe im Raum; per Skript `MASS_PressButton()` bzw. `MASS_PressButtonLong()`.
+- Neues Modul `MusicAssistant Room Button` (Raumtaster): Ein Wandtaster übernimmt die laufende Wiedergabe eines Quell-Players in seinen Raum oder startet dort eine gewählte Playlist; der nächste Druck gibt übernommene Musik zurück bzw. stoppt die Wiedergabe. Optional folgt eine LED am Taster der Wiedergabe im Raum. Je Raum wird eine Instanz angelegt; ein eigenes Skript oder Ereignis ist nicht nötig. Optional startet ein langer Druck (eigene Variable) sofort eine zweite Playlist und ersetzt die laufende Wiedergabe im Raum; per Skript `MASS_PressButton()` bzw. `MASS_PressButtonLong()`. Mit „Taster spielt: Radio“ startet und stoppt ein Taster Radiosender (kurz und lang je ein Sender); Musik- und Radiotaster desselben Raums ersetzen sich gegenseitig, und jede LED leuchtet nur bei der Art ihres Tasters.
+- Der Player merkt sich den von Music Assistant gemeldeten Medientyp des aktuellen Elements; `MASS_GetMediaType()` liefert ihn, etwa `track` oder `radio`.
 
 ## v2.6.0 — 2026-12-18
 
