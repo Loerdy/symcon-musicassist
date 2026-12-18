@@ -6,6 +6,7 @@
 - Der Player kann die Wiedergabe auf einen anderen Player derselben Connection übertragen: optional über die neue Auswahl „Wiedergabe übertragen nach“ (Checkbox im Player-Formular) oder per Skript mit `MASS_TransferPlayback($InstanceID, $TargetInstanceID)`. Das Ziel übernimmt Warteschlange, Position und Wiedergabeeinstellungen und spielt weiter, wenn die Quelle gerade spielte; die Quelle wird angehalten und geleert. Neu angelegte Player erscheinen sofort in der Auswahl der übrigen Player, umbenannte nach dem nächsten Übernehmen einer Player-Konfiguration oder Neustart. Bestehende Instanzen bleiben unverändert, bis die Option eingeschaltet wird.
 
 - Ist die Bewertung eingeschaltet, bietet die eigene HTML-Kachel im Vollbild neben dem Herz einen Button „Gefällt mir nicht“; erneutes Tippen auf den aktiven Button hebt die Bewertung auf. Die normale Kachel zeigt weiterhin nur das Herz, das dann als „Gefällt mir“ schaltet; auch mit nur eingeschalteter Bewertung erscheint das Herz in der Kachel. Ohne Bewertung bleibt die Kachel unverändert.
+- Ohne Cover, etwa wenn der Player gestoppt ist, zeigt die eigene HTML-Kachel des Players statt einer leeren dunklen Fläche das Music-Assistant-Symbol.
 
 ## v2.5.0 — 2026-12-18
 
