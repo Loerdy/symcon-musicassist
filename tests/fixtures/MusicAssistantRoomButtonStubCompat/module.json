@@ -1,0 +1,12 @@
+{
+  "id": "{1157B89A-A0BB-DDE5-2B6D-01BC5765C24A}",
+  "name": "MusicAssistantRoomButton StubCompat",
+  "type": 3,
+  "vendor": "Music Assistant",
+  "aliases": [],
+  "url": "https://github.com/Loerdy/symcon-musicassist#musicassistant-room-button",
+  "parentRequirements": [],
+  "childRequirements": [],
+  "implemented": [],
+  "prefix": "MASS"
+}

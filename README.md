@@ -82,6 +82,18 @@ Eine `MusicAssistant Shortcut`-Instanz (Schnellzugriff) stellt eine Kachel mit e
 - Ein eigenes Bild wird zuerst in der Konsole als Medienobjekt angelegt (Objekt hinzufügen → Medium → Bild, JPEG oder PNG bis 512 KB) und dann in der Spalte „Eigenes Bild“ gewählt. Wird das Medium geändert, aktualisiert sich die Kachel sofort; eigene Medien werden vom Modul nie verändert oder gelöscht.
 - Optional zeigt die Kachel unter den Einträgen eine Leiste mit den Buttons Leiser, Stopp und Lauter (Checkbox „Buttons für Leiser, Stopp und Lauter anzeigen“, standardmäßig aus). Die Befehle führt der gewählte Player aus, genauso wie seine Variablen „Lautstärke -“, „Lautstärke +“ und Stopp in „Wiedergabe“.
 
+### MusicAssistant Room Button
+
+Eine `MusicAssistant Room Button`-Instanz (Raumtaster) verbindet einen Wandtaster mit dem Player eines Raums, zum Beispiel im Bad. Für jeden Raum wird eine eigene Instanz angelegt.
+
+- Ein Druck übernimmt die Wiedergabe des Quell-Players (etwa des Arbeitszimmers), wenn dort Musik läuft. Läuft dort nichts, startet im Raum die gewählte Playlist.
+- Der nächste Druck gibt übernommene Musik an den Quell-Player zurück. Spielt dieser inzwischen etwas anderes oder wurde die Playlist gestartet, wird die Wiedergabe im Raum nur gestoppt.
+- Als Taster dient eine beliebige Variable, die bei jedem Druck aktualisiert wird, etwa der kurze Tastendruck eines Homematic-Tasters. Ein eigenes Ereignis oder Skript ist nicht nötig.
+- Optional leuchtet eine LED am Taster (Boolean-Variable mit Aktion), solange im Raum Musik läuft – auch wenn die Wiedergabe über App, Kachel oder Skript gestartet oder gestoppt wird.
+- Der Quell-Player ist optional; ohne ihn startet und stoppt der Taster nur die Playlist. Raum- und Quell-Player müssen an derselben `MusicAssistant Connection` hängen.
+- Pausierte Wiedergabe gilt standardmäßig als nicht laufend; mit „Pausierte Wiedergabe zählt als laufend“ wird sie wie laufende Musik behandelt.
+- Wie die Wiedergabe begonnen wurde, bleibt auch nach einem Neustart erhalten. Fehler beim Übertragen stehen im Meldungsfenster.
+
 ## Funktionen
 
 - Previous, Stop, Play, Pause und Next
@@ -191,6 +203,14 @@ MASS_SetShuffle($playerId, true);
 MASS_SetRepeat($playerId, 'all');
 MASS_GroupVolumeUp($playerId);
 ```
+
+### Raumtaster
+
+```php
+MASS_PressButton($InstanceID);
+```
+
+`MASS_PressButton()` löst den Raumtaster aus, als wäre er gedrückt worden. Ist die Instanz nicht vollständig konfiguriert, wird eine Exception ausgelöst.
 
 ### Configurator
 
@@ -327,6 +347,18 @@ A `MusicAssistant Shortcut` instance provides a tile with one or more buttons. T
 - An own image is first created as a media object in the console (Add object → Media → Image, JPEG or PNG up to 512 KB) and then selected in the "Own image" column. When the media object changes, the tile updates immediately; own media objects are never modified or deleted by the module.
 - Optionally, the tile shows a bar with the buttons volume down, stop and volume up below the entries (checkbox "Show buttons for volume down, stop and volume up", off by default). The commands are executed by the selected player, the same way as its variables "Volume -", "Volume +" and stop in "Playback".
 
+### MusicAssistant Room Button
+
+A `MusicAssistant Room Button` instance connects a wall button to the player of a room, for example the bathroom. Create one instance per room.
+
+- A press takes over the playback of the source player (for example the study) if it is playing. If nothing is playing there, the selected playlist starts in the room.
+- The next press returns taken over playback to the source player. If the source is playing something else by then, or if the playlist was started, the playback in the room is only stopped.
+- Any variable that is updated on each press can serve as button, for example the short press of a Homematic button. No own event or script is needed.
+- Optionally, an LED on the button (boolean variable with an action) is on while the room is playing – also when the playback is started or stopped through the app, the tile or a script.
+- The source player is optional; without it, the button only starts and stops the playlist. Room and source player must be attached to the same `MusicAssistant Connection`.
+- Paused playback counts as not playing by default; with "Paused playback counts as playing" it is treated like playing music.
+- How the playback was started is kept across a restart. Transfer errors are shown in the message log.
+
 ## Features
 
 - Previous, Stop, Play, Pause, and Next
@@ -436,6 +468,14 @@ MASS_SetShuffle($playerId, true);
 MASS_SetRepeat($playerId, 'all');
 MASS_GroupVolumeUp($playerId);
 ```
+
+### Room Button
+
+```php
+MASS_PressButton($InstanceID);
+```
+
+`MASS_PressButton()` triggers the room button as if it had been pressed. If the instance is not configured completely, an exception is thrown.
 
 ### Configurator
 

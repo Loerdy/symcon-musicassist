@@ -24,6 +24,7 @@ abstract class MusicAssistantTestCase extends TestCase
         IPS\ModuleLoader::loadSingleModule(__DIR__ . '/fixtures/MusicAssistantConfiguratorStubCompat', $library['id']);
         IPS\ModuleLoader::loadSingleModule(__DIR__ . '/fixtures/MusicAssistantPlayerStubCompat', $library['id']);
         IPS\ModuleLoader::loadSingleModule(__DIR__ . '/fixtures/MusicAssistantShortcutStubCompat', $library['id']);
+        IPS\ModuleLoader::loadSingleModule(__DIR__ . '/fixtures/MusicAssistantRoomButtonStubCompat', $library['id']);
         MusicAssistantConnectionHttpStub::$responses = [];
         MusicAssistantConnectionHttpStub::$calls = [];
         MusicAssistantConnectionHttpStub::$artworkResponses = [];

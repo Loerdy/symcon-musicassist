@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Neues Modul `MusicAssistant Room Button` (Raumtaster): Ein Wandtaster übernimmt die laufende Wiedergabe eines Quell-Players in seinen Raum oder startet dort eine gewählte Playlist; der nächste Druck gibt übernommene Musik zurück bzw. stoppt die Wiedergabe. Optional folgt eine LED am Taster der Wiedergabe im Raum. Je Raum wird eine Instanz angelegt; ein eigenes Skript oder Ereignis ist nicht nötig.
+
 ## v2.6.0 — 2026-12-18
 
 - Die eigene HTML-Kachel des Players erscheint ab IP-Symcon 9.1 auch beim Maximieren, statt der Variablenliste der Instanz. Große Kacheln im Querformat zeigen links das Cover und rechts die Bedienelemente mit größeren Schaltflächen sowie zusätzlich dem Album; die Aufteilung passt sich dem Seitenverhältnis an (z. B. PC und iPad); normale und hochkant gestellte Kacheln bleiben unverändert. Unter IP-Symcon 9.1 bleibt das bisherige Verhalten erhalten.

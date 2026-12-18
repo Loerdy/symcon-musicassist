@@ -24,4 +24,8 @@ class MusicAssistantValidationTest extends TestCaseSymconValidation
     {
         $this->validateModule(__DIR__ . '/../MusicAssistantShortcut');
     }
+    public function testValidateRoomButtonModule(): void
+    {
+        $this->validateModule(__DIR__ . '/../MusicAssistantRoomButton');
+    }
 }

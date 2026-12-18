@@ -1,0 +1,28 @@
+{
+    "translations": {
+        "de": {
+            "MusicAssistant Room Button": "Music Assistant Raumtaster",
+            "Player of this room": "Player dieses Raums",
+            "Button (variable that is updated on each press)": "Taster (Variable, die bei jedem Druck aktualisiert wird)",
+            "Take over playback from (optional)": "Wiedergabe übernehmen von (optional)",
+            "Playlist if nothing is taken over": "Playlist, wenn nichts übernommen wird",
+            "LED (optional)": "LED (optional)",
+            "Paused playback counts as playing": "Pausierte Wiedergabe zählt als laufend",
+            "A press takes over the playback of the source player if it is playing, otherwise it starts the playlist. The next press returns taken over playback to the source, or stops the playback. The LED is on while this room is playing.": "Ein Druck übernimmt die Wiedergabe des Quell-Players, wenn dort Musik läuft, sonst startet er die Playlist. Der nächste Druck gibt übernommene Musik an die Quelle zurück oder stoppt die Wiedergabe. Die LED leuchtet, solange in diesem Raum Musik läuft.",
+            "Press button now": "Taster jetzt auslösen",
+            "The player of this room does not exist or is not a Music Assistant player.": "Der Player dieses Raums existiert nicht oder ist kein Music-Assistant-Player.",
+            "The source player does not exist or is not a Music Assistant player.": "Der Quell-Player existiert nicht oder ist kein Music-Assistant-Player.",
+            "The source player must differ from the player of this room.": "Der Quell-Player muss sich vom Player dieses Raums unterscheiden.",
+            "Both players must be connected to the same Music Assistant Connection.": "Beide Player müssen mit derselben Music Assistant Connection verbunden sein.",
+            "The button variable does not exist.": "Die Taster-Variable existiert nicht.",
+            "The LED variable does not exist or is not a boolean variable.": "Die LED-Variable existiert nicht oder ist keine Boolean-Variable.",
+            "Unknown action: %s": "Unbekannte Aktion: %s",
+            "The room button is not configured completely.": "Der Raumtaster ist nicht vollständig konfiguriert.",
+            "Room button failed: %s": "Raumtaster fehlgeschlagen: %s",
+            "Switching the LED failed: %s": "LED konnte nicht geschaltet werden: %s",
+            "The player #%d has no playback variable.": "Der Player #%d hat keine Wiedergabe-Variable.",
+            "Not available (%d)": "Nicht verfügbar (%d)",
+            "The room button semaphore could not be acquired.": "Die Semaphore des Raumtasters konnte nicht erworben werden."
+        }
+    }
+}
