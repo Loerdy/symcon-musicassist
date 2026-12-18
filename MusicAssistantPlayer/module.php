@@ -28,6 +28,8 @@ class MusicAssistantPlayer extends IPSModule
     private const REPEAT_MODE_TO_VALUE = ['off' => 0, 'all' => 1, 'one' => 2];
     private const REPEAT_VALUE_TO_MODE = [0 => 'off', 1 => 'all', 2 => 'one'];
     private const SLEEP_TIMER_MINUTES = [15, 30, 45, 60, 90, 120];
+    // Auswahlwert für „Ende des Titels“; liegt zwischen „Aus“ (0) und der kürzesten Dauer.
+    private const SLEEP_TIMER_END_OF_ITEM = 1;
     private const COVER_SEMAPHORE_TIMEOUT = 5000;
     private const GROUP_MEMBER_VOLUME_SEMAPHORE_TIMEOUT = 40000;
     private const GROUP_MEMBER_REMOVAL_CONFIRMATION_DELAY = 1500;
@@ -499,7 +501,11 @@ class MusicAssistantPlayer extends IPSModule
         }
         // null bedeutet „kein Timer“; nur ein fehlendes Feld lässt den bisherigen Zustand unverändert.
         if (array_key_exists('sleep_timer_expires_at', $data)) {
-            $this->updateSleepTimerState($data['sleep_timer_expires_at']);
+            // Ab Music Assistant 2.11 meldet der Player zusätzlich den Modus; ältere Server senden das Feld nicht.
+            $mode = array_key_exists('sleep_timer_mode', $data)
+                ? (is_string($data['sleep_timer_mode']) ? $data['sleep_timer_mode'] : '')
+                : null;
+            $this->updateSleepTimerState($data['sleep_timer_expires_at'], $mode);
         }
         $this->updateVisualization();
         return '';

@@ -109,9 +109,8 @@ trait MusicAssistantPlayerTile
         $sleepTimerEnd = $showSleepTimer && $sleepTimer !== 0 ? (string)$this->GetValue('SleepTimerEnd') : '';
         $sleepTimerOptions = [];
         if ($showSleepTimer) {
-            $sleepTimerOptions[] = ['value' => 0, 'caption' => $this->Translate('Off')];
-            foreach (self::SLEEP_TIMER_MINUTES as $minutes) {
-                $sleepTimerOptions[] = ['value' => $minutes, 'caption' => sprintf($this->Translate('%d min'), $minutes)];
+            foreach ($this->sleepTimerOptions() as $value => $caption) {
+                $sleepTimerOptions[] = ['value' => $value, 'caption' => $caption];
             }
         }
         $showQueueOptions = $this->ReadPropertyBoolean('ShowQueueOptions')

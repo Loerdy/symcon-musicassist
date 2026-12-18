@@ -7,9 +7,9 @@ trait MusicAssistantPlayerPlaybackOptions
     private function maintainPlaybackOptionVariables(): void
     {
         $showSleepTimer = $this->ReadPropertyBoolean('ShowSleepTimer');
-        $options = [['Value' => 0, 'Caption' => $this->Translate('Off')]];
-        foreach (self::SLEEP_TIMER_MINUTES as $minutes) {
-            $options[] = ['Value' => $minutes, 'Caption' => sprintf($this->Translate('%d min'), $minutes)];
+        $options = [];
+        foreach ($this->sleepTimerOptions() as $value => $caption) {
+            $options[] = ['Value' => $value, 'Caption' => $caption];
         }
         $this->MaintainVariable(
             'SleepTimer',
@@ -94,18 +94,41 @@ trait MusicAssistantPlayerPlaybackOptions
         }
     }
 
+    /**
+     * @return array<int, string> Auswahlwert => Beschriftung für Variable und Kachel
+     */
+    private function sleepTimerOptions(): array
+    {
+        $options = [
+            0                             => $this->Translate('Off'),
+            self::SLEEP_TIMER_END_OF_ITEM => $this->Translate('End of track')
+        ];
+        foreach (self::SLEEP_TIMER_MINUTES as $minutes) {
+            $options[$minutes] = sprintf($this->Translate('%d min'), $minutes);
+        }
+        return $options;
+    }
+
     private function requestSleepTimer(int $minutes): void
     {
-        if ($minutes !== 0 && !in_array($minutes, self::SLEEP_TIMER_MINUTES, true)) {
+        if (!array_key_exists($minutes, $this->sleepTimerOptions())) {
             throw new InvalidArgumentException($this->Translate('Invalid sleep timer duration.'));
         }
         if ($minutes === 0) {
             $this->sendApiRequest('players/sleep_timer/clear', ['player_id' => $this->playerId()]);
-            $this->updateSleepTimerState(null);
+            $this->updateSleepTimerState(null, '');
+            return;
+        }
+        if ($minutes === self::SLEEP_TIMER_END_OF_ITEM) {
+            // Der Modus end_of_item ist ab Music Assistant 2.11 dokumentiert; die Antwort ist eine Schätzung oder null.
+            $expiresAt = $this->sendApiRequest('players/sleep_timer/set', ['player_id' => $this->playerId(), 'mode' => 'end_of_item']);
+            $this->SetValue('SleepTimer', self::SLEEP_TIMER_END_OF_ITEM);
+            $this->updateSleepTimerState($expiresAt, 'end_of_item');
             return;
         }
         $seconds = $minutes * 60;
         $expiresAt = $this->sendApiRequest('players/sleep_timer/set', ['player_id' => $this->playerId(), 'seconds' => $seconds]);
+        $this->SetBuffer('SleepTimerMode', 'duration');
         $this->SetValue('SleepTimer', $minutes);
         // Die Antwort ist laut Doku eine Zahl; ohne verwertbaren Zeitpunkt wird das Ende aus der Dauer berechnet.
         $this->updateSleepTimerState($this->sleepTimerTimestamp($expiresAt) ?? (float)(time() + $seconds));
@@ -135,13 +158,35 @@ trait MusicAssistantPlayerPlaybackOptions
         $this->SetValue($ident, $enabled);
     }
 
-    private function updateSleepTimerState($expiresAt): void
+    /**
+     * @param string|null $mode Modus aus Music Assistant; null lässt den zuletzt bekannten Modus unverändert.
+     */
+    private function updateSleepTimerState($expiresAt, ?string $mode = null): void
     {
+        if ($mode !== null) {
+            $this->SetBuffer('SleepTimerMode', $mode);
+        }
         if (@$this->GetIDForIdent('SleepTimer') <= 0 || @$this->GetIDForIdent('SleepTimerEnd') <= 0) {
             $this->SetTimerInterval('SleepTimerExpired', 0);
             return;
         }
         $timestamp = $this->sleepTimerTimestamp($expiresAt);
+        // Am Titel- oder Kapitelende ist der Zeitpunkt nur geschätzt und fehlt während einer Pause; der Timer
+        // bleibt aktiv, bis Music Assistant den Modus zurücksetzt. Ein eigener Ablauf-Timer wäre hier unzuverlässig.
+        if (in_array($this->GetBuffer('SleepTimerMode'), ['end_of_item', 'end_of_chapter'], true)) {
+            $this->SetTimerInterval('SleepTimerExpired', 0);
+            if ((int)$this->GetValue('SleepTimer') !== self::SLEEP_TIMER_END_OF_ITEM) {
+                $this->SetValue('SleepTimer', self::SLEEP_TIMER_END_OF_ITEM);
+            }
+            $end = $timestamp !== null && $timestamp > time()
+                ? sprintf($this->Translate('approx. %s'), sprintf($this->Translate("%s o'clock"), date('H:i:s', (int)round($timestamp))))
+                : '-';
+            if ((string)$this->GetValue('SleepTimerEnd') !== $end) {
+                $this->SetValue('SleepTimerEnd', $end);
+            }
+            $this->SendDebug('Sleep timer', 'Aktiv bis zum Ende des Titels bzw. Kapitels', 0);
+            return;
+        }
         if ($timestamp === null || $timestamp <= time()) {
             $this->SetTimerInterval('SleepTimerExpired', 0);
             if ((int)$this->GetValue('SleepTimer') !== 0) {
@@ -155,7 +200,7 @@ trait MusicAssistantPlayerPlaybackOptions
         // Ein außerhalb von IP-Symcon gesetzter Timer erhält die nächstgrößere Stufe; das Ende bleibt exakt.
         // Die Toleranz von einer Minute fängt Sekundenbruchteile und ein Ereignis ab, das vor dem Speichern
         // der eigenen Auswahl eintrifft; ein gerade gesetzter 15-Minuten-Timer bleibt so bei 15.
-        if ((int)$this->GetValue('SleepTimer') === 0) {
+        if (!in_array((int)$this->GetValue('SleepTimer'), self::SLEEP_TIMER_MINUTES, true)) {
             $remaining = ($timestamp - time()) / 60 - 1;
             $step = self::SLEEP_TIMER_MINUTES[count(self::SLEEP_TIMER_MINUTES) - 1];
             foreach (self::SLEEP_TIMER_MINUTES as $minutes) {

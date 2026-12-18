@@ -128,8 +128,8 @@ class MusicAssistantPlayerPlaybackOptionsTest extends MusicAssistantTestCase
     {
         [, $playerInstanceId] = $this->createActivePlayer(['ShowSleepTimer' => true]);
 
-        // 1 war nur eine vorübergehende Teststufe und ist keine gültige Dauer mehr.
-        foreach ([20, 1] as $minutes) {
+        // 1 steht seit Music Assistant 2.11 für „Ende des Titels“ (die frühere 1-Minuten-Teststufe war nie veröffentlicht).
+        foreach ([20, 2, -1] as $minutes) {
             IPS_RequestAction($playerInstanceId, 'SleepTimer', $minutes);
         }
 
@@ -166,6 +166,59 @@ class MusicAssistantPlayerPlaybackOptionsTest extends MusicAssistantTestCase
 
         $this->assertSame(0, $this->value($playerInstanceId, 'SleepTimer'));
         $this->assertSame('-', $this->value($playerInstanceId, 'SleepTimerEnd'));
+    }
+
+    public function testEndOfTrackSendsModeAndShowsEstimatedEnd(): void
+    {
+        [, $playerInstanceId] = $this->createActivePlayer(['ShowSleepTimer' => true]);
+        $expiresAt = time() + 200;
+        $this->simulateHttpResult('players/sleep_timer/set', (float)$expiresAt);
+
+        IPS_RequestAction($playerInstanceId, 'SleepTimer', 1);
+
+        $this->assertSame(
+            [['command' => 'players/sleep_timer/set', 'args' => ['player_id' => self::PLAYER_ID, 'mode' => 'end_of_item']]],
+            $this->httpCalls()
+        );
+        $this->assertSame(1, $this->value($playerInstanceId, 'SleepTimer'));
+        $this->assertSame('approx. ' . $this->expectedEnd($expiresAt), $this->value($playerInstanceId, 'SleepTimerEnd'));
+        // Das Ende ist nur geschätzt; Music Assistant beendet den Timer selbst und meldet das per Ereignis.
+        $this->assertSame(0, $this->timerInterval($playerInstanceId, 'SleepTimerExpired'));
+    }
+
+    public function testEndOfTrackStaysActiveWhilePausedAndWhenRefreshed(): void
+    {
+        [$connectionId, $playerInstanceId] = $this->createActivePlayer(['ShowSleepTimer' => true]);
+
+        // Während einer Pause meldet Music Assistant keinen Zeitpunkt, der Timer bleibt aber aktiv.
+        $this->sendPlayerUpdated($connectionId, ['sleep_timer_expires_at' => null, 'sleep_timer_mode' => 'end_of_item']);
+
+        $this->assertSame(1, $this->value($playerInstanceId, 'SleepTimer'));
+        $this->assertSame('-', $this->value($playerInstanceId, 'SleepTimerEnd'));
+
+        // Auch ein erneutes Lesen über sleep_timer/get (ohne Modus) setzt den Timer nicht zurück.
+        $this->simulateHttpResult('players/sleep_timer/get', null);
+        IPS_RequestAction($playerInstanceId, 'SleepTimerExpired', 0);
+
+        $this->assertSame(1, $this->value($playerInstanceId, 'SleepTimer'));
+
+        $this->sendPlayerUpdated($connectionId, ['sleep_timer_expires_at' => null, 'sleep_timer_mode' => null]);
+
+        $this->assertSame(0, $this->value($playerInstanceId, 'SleepTimer'));
+        $this->assertSame('-', $this->value($playerInstanceId, 'SleepTimerEnd'));
+    }
+
+    public function testDurationAfterEndOfTrackGetsMatchingStep(): void
+    {
+        [$connectionId, $playerInstanceId] = $this->createActivePlayer(['ShowSleepTimer' => true]);
+        $this->sendPlayerUpdated($connectionId, ['sleep_timer_expires_at' => null, 'sleep_timer_mode' => 'end_of_item']);
+        $expiresAt = time() + 25 * 60;
+
+        $this->sendPlayerUpdated($connectionId, ['sleep_timer_expires_at' => (float)$expiresAt, 'sleep_timer_mode' => 'duration']);
+
+        $this->assertSame(30, $this->value($playerInstanceId, 'SleepTimer'));
+        $this->assertSame($this->expectedEnd($expiresAt), $this->value($playerInstanceId, 'SleepTimerEnd'));
+        $this->assertGreaterThan(0, $this->timerInterval($playerInstanceId, 'SleepTimerExpired'));
     }
 
     public function testEventBeforeOwnSelectionKeepsChosenStep(): void
@@ -321,8 +374,8 @@ class MusicAssistantPlayerPlaybackOptionsTest extends MusicAssistantTestCase
         $this->assertSame(15, $state['sleepTimer']);
         $this->assertSame($this->expectedEnd($expiresAt), $state['sleepTimerEnd']);
         $values = array_column($state['sleepTimerOptions'], 'value');
-        $this->assertSame(0, $values[0]);
-        $this->assertContains(15, $values);
+        $this->assertSame([0, 1, 15, 30, 45, 60, 90, 120], $values);
+        $this->assertSame('End of track', $state['sleepTimerOptions'][1]['caption']);
         $this->assertTrue($state['showQueueOptions']);
         $this->assertTrue($state['crossfade']);
         $this->assertFalse($state['autoplay']);
