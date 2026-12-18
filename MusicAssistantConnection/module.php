@@ -534,6 +534,10 @@ class MusicAssistantConnection extends IPSModule
                 'result'    => $response['result'] ?? null,
                 'http_code' => (int)($response['http_code'] ?? 0)
             ], JSON_UNESCAPED_SLASHES);
+        } catch (MusicAssistantApiException $e) {
+            // Die Begründung gelangt nur in die Fehlermeldung an das aufrufende Modul, nicht in den Debug.
+            $this->SendDebug('ApiRequest', 'Music Assistant lehnte Command ab: ' . $apiCommand . ' HTTP=' . $e->getHttpCode(), 0);
+            return $this->apiRequestErrorResponse($e->getHttpCode(), $e->getDetails());
         } catch (Throwable $e) {
             $this->SendDebug('ApiRequest', 'HTTP-Anfrage fehlgeschlagen für Command: ' . $apiCommand, 0);
             return $this->apiErrorResponse('API_ERROR', 'Music Assistant request failed.');
@@ -768,6 +772,30 @@ class MusicAssistantConnection extends IPSModule
             'size_exceeded'      => $sizeExceeded,
             'error_number'       => $curlErrorNumber
         ];
+    }
+
+    // Der Code bleibt API_ERROR; die Meldung nennt den Grund, damit er im Meldungsfenster des Moduls erscheint.
+    private function apiRequestErrorResponse(int $httpCode, string $details): string
+    {
+        if ($httpCode === 401) {
+            return $this->apiErrorResponse('API_ERROR', 'Music Assistant rejected the token (HTTP 401). Check the token of the connection.');
+        }
+        if ($httpCode === 403) {
+            return $this->apiErrorResponse(
+                'API_ERROR',
+                'Music Assistant does not allow this command for the user of the token (HTTP 403). Check the role of this user in Music Assistant; guest accounts cannot control players since version 2.11.'
+            );
+        }
+        if ($details === '') {
+            return $this->apiErrorResponse('API_ERROR', 'Music Assistant request failed.');
+        }
+        return json_encode([
+            'success' => false,
+            'error' => [
+                'code' => 'API_ERROR',
+                'message' => sprintf($this->Translate('Music Assistant request failed: %s'), $details)
+            ]
+        ], JSON_UNESCAPED_SLASHES);
     }
 
     private function apiErrorResponse(string $code, string $message): string

@@ -1,8 +1,34 @@
 <?php
 declare(strict_types=1);
 
+// HTTP-Fehlerantwort von Music Assistant; die Meldung bleibt unverändert, HTTP-Code und Begründung kommen hinzu.
+class MusicAssistantApiException extends Exception
+{
+    private int $httpCode;
+    private string $details;
+
+    public function __construct(string $message, int $httpCode, string $details)
+    {
+        parent::__construct($message);
+        $this->httpCode = $httpCode;
+        $this->details = $details;
+    }
+
+    public function getHttpCode(): int
+    {
+        return $this->httpCode;
+    }
+
+    public function getDetails(): string
+    {
+        return $this->details;
+    }
+}
+
 trait MusicAssistantApi
 {
+    private const MA_ERROR_DETAILS_MAX_LENGTH = 200;
+
     // IPv6-Literale müssen in HTTP- und WebSocket-URLs geklammert werden.
     private function maUrlHost(): string
     {
@@ -101,7 +127,11 @@ trait MusicAssistantApi
             if ($snippet !== '') {
                 $message .= ' Body: ' . $snippet;
             }
-            throw new Exception($message);
+            // Nur Ablehnungen (4xx) enthalten eine für Benutzer bestimmte Begründung; 5xx kann interne Details enthalten.
+            $details = $httpCode >= 400 && $httpCode < 500
+                ? $this->maErrorDetails(json_decode($trim, true))
+                : '';
+            throw new MusicAssistantApiException($message, $httpCode, $details);
         }
 
         if (($trim === '' && ($httpCode === 200 || $httpCode === 204)) || $trim === 'null') {
@@ -131,6 +161,33 @@ trait MusicAssistantApi
             'http_code' => $httpCode,
             'body' => $body
         ];
+    }
+
+    /**
+     * Begründung einer Fehlerantwort (`details`, bei älteren Servern `error`) als kurze, einzeilige Klartextangabe.
+     */
+    private function maErrorDetails($data): string
+    {
+        if (!is_array($data)) {
+            return '';
+        }
+        $details = $data['details'] ?? $data['error'] ?? null;
+        if (!is_string($details)) {
+            return '';
+        }
+        $details = preg_replace('/[\x00-\x1F\x7F\s]+/u', ' ', $details);
+        if (!is_string($details)) {
+            return ''; // Kein gültiges UTF-8.
+        }
+        $details = trim($details);
+        $token = trim($this->ReadPropertyString('Token'));
+        if ($token !== '') {
+            $details = str_replace($token, '***', $details);
+        }
+        if (mb_strlen($details) > self::MA_ERROR_DETAILS_MAX_LENGTH) {
+            $details = rtrim(mb_substr($details, 0, self::MA_ERROR_DETAILS_MAX_LENGTH)) . '…';
+        }
+        return $details;
     }
 
     /**

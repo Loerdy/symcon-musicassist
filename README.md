@@ -118,7 +118,7 @@ https://github.com/Loerdy/symcon-musicassist.git
 ## Einrichtung
 
 1. Eine Instanz **Music Assistant Connection** anlegen.
-2. In deren Konfiguration die Felder **Server**, **Port** und **Token** ausfüllen und übernehmen. Der Standardport ist `8095`.
+2. In deren Konfiguration die Felder **Server**, **Port** und **Token** ausfüllen und übernehmen. Der Standardport ist `8095`. Das Token muss zu einem Music-Assistant-Benutzer gehören, der Player steuern darf; Gast-Konten können das seit Music Assistant 2.11 nicht mehr. Favoriten gelten ab dieser Version für den Benutzer des Tokens.
 3. Den WebSocket-Client einrichten: In der Connection auf **WebSocket-Client einrichten und aktivieren** klicken. Alternativ den übergeordneten **WebSocket-Client** öffnen, die von der Connection vorgegebene Konfiguration über **Änderungen übernehmen** bestätigen und den Client aktivieren. Solange das aussteht, zeigt die Connection den Status **WebSocket-Client: Konfiguration übernehmen und aktivieren**. Dieser Schritt ist auch nach jeder Änderung von Server oder Port nötig.
 4. Eine Instanz **Music Assistant Konfigurator** anlegen und mit derselben `MusicAssistant Connection` verbinden.
 5. In der Playerliste die von Music Assistant erkannten Player prüfen und die gewünschten Instanzen über die nativen Funktionen **Erstellen** oder **Alle erstellen** anlegen. Die Zielkategorie wird dabei im Erstellungsdialog von IP-Symcon ausgewählt.
@@ -359,7 +359,7 @@ https://github.com/Loerdy/symcon-musicassist.git
 ## Setup
 
 1. Create a **Music Assistant Connection** instance.
-2. Enter **Server**, **Port**, and **Token** in its configuration and apply the changes. The default port is `8095`.
+2. Enter **Server**, **Port**, and **Token** in its configuration and apply the changes. The default port is `8095`. The token must belong to a Music Assistant user who may control players; guest accounts can no longer do so since Music Assistant 2.11. From that version on, favorites apply to the user of the token.
 3. Set up the WebSocket Client: click **Set up and activate WebSocket Client** in the connection. Alternatively open the parent **WebSocket Client**, confirm the configuration provided by the connection with **Apply changes** and activate the client. Until this is done, the connection shows the status **WebSocket Client: Apply configuration and activate**. This step is also required after every change of server or port.
 4. Create a **MusicAssistant Configurator** instance and connect it to the same `MusicAssistant Connection`.
 5. Review the players discovered by Music Assistant and use the native **Create** or **Create all** functions to create the desired instances. The target category is selected in the IP-Symcon creation dialog.

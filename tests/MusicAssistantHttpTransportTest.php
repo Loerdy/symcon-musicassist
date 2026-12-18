@@ -146,6 +146,63 @@ class MusicAssistantHttpTransportTest extends MusicAssistantTestCase
         $this->assertSame('API_ERROR', $response['error']['code']);
     }
 
+    // Fehlerformat laut lokaler API-Dokumentation 2.11: HTTP 4xx mit error_code, details und data.
+    public function testRefusalReasonIsPassedOnButNotWrittenToDebug(): void
+    {
+        $connectionId = $this->createConnection();
+        $this->simulateTransport(400, '{"message_id":"1","error_code":12,"details":"Küche is switched off.","data":null}');
+
+        $response = $this->apiRequest($connectionId, 'players/cmd/play', ['player_id' => 'player-1']);
+
+        $this->assertFalse($response['success']);
+        $this->assertSame('API_ERROR', $response['error']['code']);
+        $this->assertSame('Music Assistant request failed: Küche is switched off.', $response['error']['message']);
+        $debug = json_encode(IPS\DebugServer::getDebugMessages($connectionId), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $this->assertStringContainsString('HTTP=400', $debug);
+        $this->assertStringNotContainsString('switched off', $debug);
+    }
+
+    public function testUnauthorizedAndForbiddenGiveSpecificHints(): void
+    {
+        $connectionId = $this->createConnection();
+
+        $this->simulateTransport(401, '{"error_code":20,"details":"Invalid token"}');
+        $unauthorized = $this->apiRequest($connectionId, 'players/cmd/play', ['player_id' => 'player-1']);
+        $this->simulateTransport(403, '{"error_code":21,"details":"Missing scope players.control"}');
+        $forbidden = $this->apiRequest($connectionId, 'players/cmd/play', ['player_id' => 'player-1']);
+
+        $this->assertSame('API_ERROR', $unauthorized['error']['code']);
+        $this->assertStringContainsString('HTTP 401', $unauthorized['error']['message']);
+        $this->assertSame('API_ERROR', $forbidden['error']['code']);
+        $this->assertStringContainsString('HTTP 403', $forbidden['error']['message']);
+        $this->assertStringContainsString('guest accounts', $forbidden['error']['message']);
+    }
+
+    public function testServerErrorDetailsAreNotPassedOn(): void
+    {
+        $connectionId = $this->createConnection();
+        $this->simulateTransport(500, '{"error_code":0,"details":"Traceback internal-detail"}');
+
+        $response = $this->apiRequest($connectionId, 'players/cmd/play', ['player_id' => 'player-1']);
+
+        $this->assertSame('Music Assistant request failed.', $response['error']['message']);
+    }
+
+    public function testRefusalReasonIsSanitized(): void
+    {
+        $connectionId = $this->createConnection();
+        $details = "Zeile 1\nZeile\t2 " . self::TOKEN . ' ' . str_repeat('ä', 300);
+        $this->simulateTransport(400, json_encode(['error_code' => 1, 'details' => $details]));
+
+        $message = $this->apiRequest($connectionId, 'players/cmd/play', ['player_id' => 'player-1'])['error']['message'];
+
+        $this->assertStringStartsWith('Music Assistant request failed: Zeile 1 Zeile 2 *** ä', $message);
+        $this->assertStringNotContainsString(self::TOKEN, $message);
+        $this->assertStringNotContainsString("\n", $message);
+        $this->assertStringEndsWith('…', $message);
+        $this->assertSame(200 + 1, mb_strlen(substr($message, strlen('Music Assistant request failed: '))));
+    }
+
     public function testTokenAndResponseBodyAreNotWrittenToDebug(): void
     {
         $connectionId = $this->createConnection();
