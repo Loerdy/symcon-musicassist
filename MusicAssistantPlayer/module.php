@@ -8,6 +8,7 @@ require_once __DIR__ . '/../libs/MusicAssistantPlayerGroupVolumes.php';
 require_once __DIR__ . '/../libs/MusicAssistantPlayerTile.php';
 require_once __DIR__ . '/../libs/MusicAssistantPlayerMediaSelection.php';
 require_once __DIR__ . '/../libs/MusicAssistantPlayerPlaybackOptions.php';
+require_once __DIR__ . '/../libs/MusicAssistantPlayerTransfer.php';
 require_once __DIR__ . '/../libs/MusicAssistantSelectionOptions.php';
 require_once __DIR__ . '/../libs/MusicAssistantArtworkClient.php';
 
@@ -20,6 +21,7 @@ class MusicAssistantPlayer extends IPSModule
     use MusicAssistantPlayerTile;
     use MusicAssistantPlayerMediaSelection;
     use MusicAssistantPlayerPlaybackOptions;
+    use MusicAssistantPlayerTransfer;
     use MusicAssistantSelectionOptions;
     use MusicAssistantArtworkClient;
 
@@ -30,6 +32,7 @@ class MusicAssistantPlayer extends IPSModule
     private const SLEEP_TIMER_MINUTES = [15, 30, 45, 60, 90, 120];
     // Auswahlwert für „Ende des Titels“; liegt zwischen „Aus“ (0) und der kürzesten Dauer.
     private const SLEEP_TIMER_END_OF_ITEM = 1;
+    private const PLAYER_MODULE_ID = '{70DC85BD-4828-B5F2-12E4-AC8B6A173B36}';
     private const RATING_NONE = 0;
     private const RATING_LIKE = 1;
     private const RATING_DISLIKE = 2;
@@ -47,6 +50,8 @@ class MusicAssistantPlayer extends IPSModule
         parent::Create();
 
         $this->RegisterMessage($this->InstanceID, FM_CONNECT);
+        // Beim Start sind noch nicht alle Player geladen; die Auswahl „Übertragen nach“ wird danach neu aufgebaut.
+        $this->RegisterMessage(0, IPS_KERNELSTARTED);
 
         $this->RegisterPropertyString('PlayerID', '');
         $this->RegisterPropertyBoolean('ShowGroupMemberVolumes', false);
@@ -55,6 +60,7 @@ class MusicAssistantPlayer extends IPSModule
         $this->RegisterPropertyBoolean('EnableCustomTile', false);
         $this->RegisterPropertyBoolean('ShowSleepTimer', false);
         $this->RegisterPropertyBoolean('ShowQueueOptions', false);
+        $this->RegisterPropertyBoolean('ShowTransfer', false);
 
         $this->RegisterPropertyString('PlaylistProfile', '');
         $this->RegisterPropertyString('PlaylistMap', '{}');
@@ -339,6 +345,8 @@ class MusicAssistantPlayer extends IPSModule
         }
 
         $this->maintainPlaybackOptionVariables();
+        $this->maintainTransferVariable();
+        $this->notifyTransferSiblings();
         $this->refreshPlaybackOptions();
 
         // Repeat Initialwert
@@ -353,6 +361,10 @@ class MusicAssistantPlayer extends IPSModule
 
     public function MessageSink($TimeStamp, $SenderID, $Message, $Data): void
     {
+        if ($Message === IPS_KERNELSTARTED) {
+            $this->refreshTransferTargets();
+            return;
+        }
         if ($Message === FM_CONNECT && $SenderID === $this->InstanceID) {
             $this->registerParentStatusMessage();
             $this->registerWithParent();
@@ -394,6 +406,11 @@ class MusicAssistantPlayer extends IPSModule
                     'type' => 'CheckBox',
                     'name' => 'ShowQueueOptions',
                     'caption' => 'Show crossfade and autoplay'
+                ],
+                [
+                    'type' => 'CheckBox',
+                    'name' => 'ShowTransfer',
+                    'caption' => 'Show transfer of the playback to another player'
                 ],
                 [
                     'type' => 'CheckBox',
@@ -747,6 +764,25 @@ class MusicAssistantPlayer extends IPSModule
                 }
                 break;
 
+            case 'TransferTarget':
+                if ((int)$Value !== 0) {
+                    try {
+                        $this->transferPlaybackTo((int)$Value);
+                    } catch (Throwable $e) {
+                        $this->SendDebug('Transfer failed', $e->getMessage(), 0);
+                        $this->LogMessage(sprintf($this->Translate('Transfer failed: %s'), $e->getMessage()), KL_ERROR);
+                    }
+                }
+                // Die Auswahl löst nur die Übertragung aus und bleibt danach auf „Player wählen“.
+                if (@$this->GetIDForIdent('TransferTarget') > 0) {
+                    $this->SetValue('TransferTarget', 0);
+                }
+                break;
+
+            case 'RefreshTransferTargets':
+                $this->refreshTransferTargets();
+                break;
+
             case 'Rating':
                 try {
                     $this->setCurrentTrackRating((int)$Value);
@@ -1036,6 +1072,12 @@ class MusicAssistantPlayer extends IPSModule
     }
 
     // --------- MA Commands ---------
+
+    // Überträgt Warteschlange, Position und Wiedergabeeinstellungen auf die Player-Instanz $TargetInstanceID.
+    public function TransferPlayback(int $TargetInstanceID): void
+    {
+        $this->transferPlaybackTo($TargetInstanceID);
+    }
 
     public function SetShuffle(bool $enabled): void
     {

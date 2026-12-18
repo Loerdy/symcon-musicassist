@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Der Player kann die Wiedergabe auf einen anderen Player derselben Connection übertragen: optional über die neue Auswahl „Wiedergabe übertragen nach“ (Checkbox im Player-Formular) oder per Skript mit `MASS_TransferPlayback($InstanceID, $TargetInstanceID)`. Das Ziel übernimmt Warteschlange, Position und Wiedergabeeinstellungen und spielt weiter, wenn die Quelle gerade spielte; die Quelle wird angehalten und geleert. Neu angelegte Player erscheinen sofort in der Auswahl der übrigen Player, umbenannte nach dem nächsten Übernehmen einer Player-Konfiguration oder Neustart. Bestehende Instanzen bleiben unverändert, bis die Option eingeschaltet wird.
+
 ## v2.5.0 — 2026-12-18
 
 - Die Connection zeigt im neuen Bereich „Diagnose“ einen kopierbaren Bericht mit den Versionen von Library, IP-Symcon, PHP und Music Assistant, dem Verbindungsstatus und den verbundenen Player-Instanzen. Token, Adressen, Player-Namen und Player-IDs sind nicht enthalten, sodass der Bericht gefahrlos im Forum geteilt werden kann.

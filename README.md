@@ -92,6 +92,7 @@ Eine `MusicAssistant Shortcut`-Instanz (Schnellzugriff) stellt eine Kachel mit e
 - Repeat mit `off`, `one` und `all`
 - optional: Sleep-Timer mit 15, 30, 45, 60, 90 oder 120 Minuten oder bis zum Ende des aktuellen Titels (ab Music Assistant 2.11) und Anzeige der Endzeit; auch in der Music-Assistant-App gesetzte Timer werden angezeigt
 - optional: Crossfade und Autoplay der aktuellen Warteschlange ein- und ausschalten
+- optional: Wiedergabe über die Auswahl „Wiedergabe übertragen nach“ auf einen anderen Player derselben Connection übertragen
 - optional: Bewertung des aktuellen Titels mit „Keine“, „Gefällt mir“ oder „Gefällt mir nicht“ (ab Music Assistant 2.11), unabhängig vom Favoriten-Schalter oder zusammen mit ihm; sie gilt für den Benutzer des Tokens und folgt Änderungen in der Music-Assistant-App
 - die eigene HTML-Kachel zeigt die aktivierten Optionen als zweite Schalterzeile; die Endzeit des Sleep-Timers steht hinter dem Wiedergabestatus
 - Wiedergabe synchronisierter Playlists
@@ -173,9 +174,10 @@ MASS_SetMute($InstanceID, bool $muted);
 MASS_SetVolumeLevel($InstanceID, int $level);
 MASS_GroupVolumeUp($InstanceID);
 MASS_GroupVolumeDown($InstanceID);
+MASS_TransferPlayback($InstanceID, int $TargetInstanceID);
 ```
 
-`MASS_SetRepeat()` entfernt führende und nachfolgende Leerzeichen, normalisiert den Modus auf Kleinschreibung und akzeptiert ausschließlich `off`, `one` und `all`. `MASS_SetVolumeLevel()` akzeptiert ausschließlich Werte von `0` bis `100`. Ungültige Werte werden von beiden Befehlen mit einer `InvalidArgumentException` abgelehnt; die Lautstärke wird nicht automatisch begrenzt.
+`MASS_SetRepeat()` entfernt führende und nachfolgende Leerzeichen, normalisiert den Modus auf Kleinschreibung und akzeptiert ausschließlich `off`, `one` und `all`. `MASS_SetVolumeLevel()` akzeptiert ausschließlich Werte von `0` bis `100`. Ungültige Werte werden von beiden Befehlen mit einer `InvalidArgumentException` abgelehnt; die Lautstärke wird nicht automatisch begrenzt. `MASS_TransferPlayback()` überträgt Warteschlange, Position und Wiedergabeeinstellungen auf eine andere Player-Instanz derselben Connection; das Ziel spielt weiter, wenn die Quelle gerade spielte, und die Quelle wird angehalten und geleert. Ein ungültiges Ziel wird mit einer `InvalidArgumentException` abgelehnt.
 
 Beispiel:
 
@@ -334,6 +336,7 @@ A `MusicAssistant Shortcut` instance provides a tile with one or more buttons. T
 - repeat modes `off`, `one`, and `all`
 - optional: sleep timer with 15, 30, 45, 60, 90, or 120 minutes or until the end of the current track (Music Assistant 2.11 or later) and display of the end time; timers set in the Music Assistant app are shown as well
 - optional: switch crossfade and autoplay of the current queue on and off
+- optional: transfer the playback to another player of the same connection with the "Transfer playback to" selection
 - optional: rating of the current track with "None", "Like" or "Dislike" (Music Assistant 2.11 or later), on its own or together with the favorite switch; it applies to the user of the token and follows changes in the Music Assistant app
 - the custom HTML tile shows the enabled options as a second row of buttons; the sleep timer end appears next to the playback status
 - playback of synchronized playlists
@@ -415,9 +418,10 @@ MASS_SetMute($InstanceID, bool $muted);
 MASS_SetVolumeLevel($InstanceID, int $level);
 MASS_GroupVolumeUp($InstanceID);
 MASS_GroupVolumeDown($InstanceID);
+MASS_TransferPlayback($InstanceID, int $TargetInstanceID);
 ```
 
-`MASS_SetRepeat()` trims leading and trailing whitespace, normalizes the mode to lowercase, and accepts only `off`, `one`, and `all`. `MASS_SetVolumeLevel()` accepts only values from `0` to `100`. Both commands reject invalid values with an `InvalidArgumentException`; the volume is not clamped automatically.
+`MASS_SetRepeat()` trims leading and trailing whitespace, normalizes the mode to lowercase, and accepts only `off`, `one`, and `all`. `MASS_SetVolumeLevel()` accepts only values from `0` to `100`. Both commands reject invalid values with an `InvalidArgumentException`; the volume is not clamped automatically. `MASS_TransferPlayback()` moves the queue, position and play settings to another player instance of the same connection; the target continues playing if the source was playing, and the source is stopped and cleared. An invalid target is rejected with an `InvalidArgumentException`.
 
 Example:
 

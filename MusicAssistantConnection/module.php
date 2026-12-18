@@ -45,6 +45,7 @@ class MusicAssistantConnection extends IPSModule
         'player_queues/play_media',
         'player_queues/crossfade',
         'player_queues/autoplay',
+        'player_queues/transfer',
         'players/sleep_timer/set',
         'players/sleep_timer/get',
         'players/sleep_timer/clear',

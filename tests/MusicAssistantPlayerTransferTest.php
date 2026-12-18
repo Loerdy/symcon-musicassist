@@ -1,0 +1,203 @@
+<?php
+
+declare(strict_types=1);
+
+include_once __DIR__ . '/MusicAssistantTestCase.php';
+
+class MusicAssistantPlayerTransferTest extends MusicAssistantTestCase
+{
+    public function testTransferVariableExistsOnlyWhenEnabled(): void
+    {
+        $connectionId = $this->createConnection();
+        $kitchenId = $this->createNamedPlayer($connectionId, 'kitchen', 'Küche', false);
+
+        $this->assertFalse(@IPS_GetObjectIDByIdent('TransferTarget', $kitchenId));
+
+        IPS_SetProperty($kitchenId, 'ShowTransfer', true);
+        IPS_ApplyChanges($kitchenId);
+
+        $this->assertSame(0, GetValue(IPS_GetObjectIDByIdent('TransferTarget', $kitchenId)));
+    }
+
+    public function testOptionsListOtherPlayersOfSameConnectionSortedByName(): void
+    {
+        $connectionId = $this->createConnection();
+        $otherConnectionId = $this->createConnection('127.0.0.2');
+        $kitchenId = $this->createNamedPlayer($connectionId, 'kitchen', 'Küche');
+        $officeId = $this->createNamedPlayer($connectionId, 'office', 'Büro');
+        $bathId = $this->createNamedPlayer($connectionId, 'bath', 'Bad');
+        $this->createNamedPlayer($otherConnectionId, 'garden', 'Garten');
+
+        $this->assertSame(
+            [0 => 'Select player', $bathId => 'Bad', $officeId => 'Büro'],
+            $this->options($kitchenId)
+        );
+    }
+
+    public function testNewPlayerAppearsInExistingSelections(): void
+    {
+        $connectionId = $this->createConnection();
+        $kitchenId = $this->createNamedPlayer($connectionId, 'kitchen', 'Küche');
+        $this->assertSame([0 => 'Select player'], $this->options($kitchenId));
+
+        // Das ApplyChanges des neuen Players aktualisiert die Auswahl der übrigen Player derselben Connection.
+        $officeId = $this->createNamedPlayer($connectionId, 'office', 'Büro', false);
+
+        $this->assertSame([0 => 'Select player', $officeId => 'Büro'], $this->options($kitchenId));
+    }
+
+    public function testTransferSendsSourceAndTargetQueue(): void
+    {
+        $connectionId = $this->createConnection();
+        $kitchenId = $this->createNamedPlayer($connectionId, 'kitchen', 'Küche');
+        $officeId = $this->createNamedPlayer($connectionId, 'office', 'Büro');
+        $this->simulateActiveQueues(['kitchen' => 'queue-kitchen', 'office' => 'queue-office']);
+        $this->simulateHttpResult('player_queues/transfer', null);
+
+        IPS_RequestAction($kitchenId, 'TransferTarget', $officeId);
+
+        $this->assertSame(
+            ['source_queue_id' => 'queue-kitchen', 'target_queue_id' => 'queue-office'],
+            $this->lastCall('player_queues/transfer')
+        );
+        $this->assertSame(0, GetValue(IPS_GetObjectIDByIdent('TransferTarget', $kitchenId)));
+    }
+
+    public function testScriptFunctionTransfersPlayback(): void
+    {
+        $connectionId = $this->createConnection();
+        $kitchenId = $this->createNamedPlayer($connectionId, 'kitchen', 'Küche', false);
+        $officeId = $this->createNamedPlayer($connectionId, 'office', 'Büro', false);
+        $this->simulateActiveQueues(['kitchen' => 'queue-kitchen', 'office' => 'queue-office']);
+        $this->simulateHttpResult('player_queues/transfer', null);
+
+        IPS\InstanceManager::getInstanceInterface($kitchenId)->TransferPlayback($officeId);
+
+        $this->assertSame(
+            ['source_queue_id' => 'queue-kitchen', 'target_queue_id' => 'queue-office'],
+            $this->lastCall('player_queues/transfer')
+        );
+    }
+
+    /**
+     * @return array<string, array{0: string}>
+     */
+    public static function invalidTargetProvider(): array
+    {
+        return [
+            'self'             => ['self'],
+            'other connection' => ['other connection'],
+            'missing'          => ['missing'],
+            'no player id'     => ['no player id']
+        ];
+    }
+
+    /**
+     * @dataProvider invalidTargetProvider
+     */
+    public function testInvalidTargetSendsNoTransfer(string $case): void
+    {
+        $connectionId = $this->createConnection();
+        $kitchenId = $this->createNamedPlayer($connectionId, 'kitchen', 'Küche', false);
+        $targetId = match ($case) {
+            'self'             => $kitchenId,
+            'other connection' => $this->createNamedPlayer($this->createConnection('127.0.0.2'), 'garden', 'Garten', false),
+            'missing'          => 99999,
+            'no player id'     => $this->createNamedPlayer($connectionId, '', 'Leer', false)
+        };
+        $this->simulateActiveQueues(['kitchen' => 'queue-kitchen', 'garden' => 'queue-garden']);
+        $this->simulateHttpResult('player_queues/transfer', null);
+
+        try {
+            IPS\InstanceManager::getInstanceInterface($kitchenId)->TransferPlayback($targetId);
+            $this->fail('Transfer to an invalid target was not refused.');
+        } catch (InvalidArgumentException $e) {
+            $this->assertNotSame('', $e->getMessage());
+        }
+
+        $this->assertSame([], $this->httpCalls());
+    }
+
+    public function testSameQueueIsNotTransferred(): void
+    {
+        $connectionId = $this->createConnection();
+        $kitchenId = $this->createNamedPlayer($connectionId, 'kitchen', 'Küche', false);
+        $memberId = $this->createNamedPlayer($connectionId, 'member', 'Mitglied', false);
+        // Spielen beide Player dieselbe Gruppen-Queue, gibt es nichts zu übertragen.
+        $this->simulateActiveQueues(['kitchen' => 'queue-group', 'member' => 'queue-group']);
+        $this->simulateHttpResult('player_queues/transfer', null);
+
+        $this->expectExceptionMessage('Source and target play the same queue.');
+        try {
+            IPS\InstanceManager::getInstanceInterface($kitchenId)->TransferPlayback($memberId);
+        } finally {
+            $this->assertNotContains('player_queues/transfer', array_column($this->httpCalls(), 'command'));
+        }
+    }
+
+    public function testRefusedTransferIsLoggedAndSelectionReset(): void
+    {
+        $connectionId = $this->createConnection();
+        $kitchenId = $this->createNamedPlayer($connectionId, 'kitchen', 'Küche');
+        $officeId = $this->createNamedPlayer($connectionId, 'office', 'Büro');
+        $this->simulateActiveQueues(['kitchen' => 'queue-kitchen', 'office' => 'queue-office']);
+        $this->simulateHttpApiError('player_queues/transfer');
+
+        IPS_RequestAction($kitchenId, 'TransferTarget', $officeId);
+
+        $this->assertSame(0, GetValue(IPS_GetObjectIDByIdent('TransferTarget', $kitchenId)));
+        $log = json_encode(IPS\LogServer::getLogMessages((string)$kitchenId), JSON_UNESCAPED_UNICODE);
+        $this->assertStringContainsString('Transfer failed', $log);
+    }
+
+    private function createNamedPlayer(int $connectionId, string $playerId, string $name, bool $showTransfer = true): int
+    {
+        $instanceId = IPS_CreateInstance(self::PLAYER_MODULE_ID);
+        IPS_SetName($instanceId, $name);
+        IPS_SetProperty($instanceId, 'PlayerID', $playerId);
+        IPS_SetProperty($instanceId, 'ShowTransfer', $showTransfer);
+        IPS_ConnectInstance($instanceId, $connectionId);
+        IPS_ApplyChanges($instanceId);
+        $this->clearHttpCalls();
+
+        return $instanceId;
+    }
+
+    /**
+     * @param array<string, string> $queues PlayerID => QueueID
+     */
+    private function simulateActiveQueues(array $queues): void
+    {
+        MusicAssistantConnectionHttpStub::$responses['player_queues/get_active_queue'] = static function (array $args) use ($queues): array {
+            $result = ['queue_id' => $queues[$args['player_id']] ?? ''];
+            return [
+                'raw'       => ['result' => $result],
+                'result'    => $result,
+                'success'   => true,
+                'http_code' => 200,
+                'body'      => json_encode(['result' => $result])
+            ];
+        };
+    }
+
+    /**
+     * @return array<int, string> Wert => Beschriftung der Auswahl „Übertragen nach“
+     */
+    private function options(int $instanceId): array
+    {
+        $presentation = IPS_GetVariablePresentation(IPS_GetObjectIDByIdent('TransferTarget', $instanceId));
+        $options = json_decode($presentation['OPTIONS'], true, 512, JSON_THROW_ON_ERROR);
+
+        return array_column($options, 'Caption', 'Value');
+    }
+
+    private function lastCall(string $command): array
+    {
+        $calls = array_values(array_filter($this->httpCalls(), static function (array $call) use ($command): bool {
+            return $call['command'] === $command;
+        }));
+        $this->assertNotEmpty($calls, 'No call of ' . $command);
+
+        return $calls[count($calls) - 1]['args'];
+    }
+}
