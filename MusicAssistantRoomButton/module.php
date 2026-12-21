@@ -208,10 +208,6 @@ class MusicAssistantRoomButton extends IPSModule
             'caption' => 'Music: A press takes over the playback of the source player if it is playing, otherwise it starts the playlist. Radio: A press starts the station. A long press always starts the second playlist or station. The next press of the same button returns taken over playback to the source, or stops the playback; a press of another music or radio button replaces it. The LED of the button that started the playback is on while it plays; if the playback was started elsewhere, the LEDs of all buttons of its kind (music or radio) are on. The LED of other buttons is on while anything plays in this room.'
         ];
 
-        $testButtons = [];
-        for ($button = 1; $button <= self::MAX_BUTTONS; $button++) {
-            $testButtons[] = ['caption' => sprintf($this->Translate('Button %d'), $button), 'value' => $button];
-        }
         $form = [
             'elements' => $elements,
             'actions'  => [
@@ -219,7 +215,7 @@ class MusicAssistantRoomButton extends IPSModule
                     'type'    => 'Select',
                     'name'    => 'TestButton',
                     'caption' => 'Button',
-                    'options' => $testButtons
+                    'options' => $this->testButtonOptions($buttonCount)
                 ],
                 [
                     'type'    => 'Button',
@@ -268,6 +264,8 @@ class MusicAssistantRoomButton extends IPSModule
                 for ($button = 1; $button <= self::MAX_BUTTONS; $button++) {
                     $this->UpdateFormField('Button' . $button, 'visible', $button <= (int)$Value);
                 }
+                $this->UpdateFormField('TestButton', 'options', json_encode($this->testButtonOptions((int)$Value)));
+                $this->UpdateFormField('TestButton', 'value', 1);
                 break;
 
             case 'ChangeAction':
@@ -876,6 +874,20 @@ class MusicAssistantRoomButton extends IPSModule
                 ])
             ]
         ];
+    }
+
+    /**
+     * Tasten zum Auslösen im Aktionsbereich, begrenzt auf die gewählte Anzahl.
+     *
+     * @return array<int, array{caption: string, value: int}>
+     */
+    private function testButtonOptions(int $count): array
+    {
+        $options = [];
+        for ($button = 1; $button <= min(self::MAX_BUTTONS, max(1, $count)); $button++) {
+            $options[] = ['caption' => sprintf($this->Translate('Button %d'), $button), 'value' => $button];
+        }
+        return $options;
     }
 
     // Kurzer Hinweis im Titel des Abschnitts, damit konfigurierte Tasten auch zugeklappt erkennbar sind.

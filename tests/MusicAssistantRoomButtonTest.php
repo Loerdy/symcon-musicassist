@@ -130,6 +130,17 @@ class MusicAssistantRoomButtonTest extends MusicAssistantTestCase
         }
     }
 
+    public function testFormOffersOnlySelectedButtonsForTesting(): void
+    {
+        $roomButtonId = $this->createRoomButton($this->defaults());
+        $form = json_decode($this->roomButton($roomButtonId)->GetConfigurationForm(), true);
+        $testButton = array_values(array_filter($form['actions'], static function (array $action): bool {
+            return ($action['name'] ?? '') === 'TestButton';
+        }))[0];
+
+        $this->assertSame([1, 2], array_column($testButton['options'], 'value'));
+    }
+
     public function testFormShowsFieldsOfAction(): void
     {
         $elements = $this->formElements($this->createRoomButton([
