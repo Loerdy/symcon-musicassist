@@ -84,18 +84,19 @@ Eine `MusicAssistant Shortcut`-Instanz (Schnellzugriff) stellt eine Kachel mit e
 
 ### MusicAssistant Room Button
 
-Eine `MusicAssistant Room Button`-Instanz (Raumtaster) verbindet einen Wandtaster mit dem Player eines Raums, zum Beispiel im Bad. Für jeden Raum wird eine eigene Instanz angelegt.
+Eine `MusicAssistant Room Button`-Instanz (Raumtaster) verbindet einen Taster oder eine Fernbedienung mit 2, 4, 6 oder 8 Tasten mit dem Player eines Raums, zum Beispiel im Bad. Für jeden Taster wird eine Instanz angelegt; unter „Anzahl Tasten“ erscheint für jede Taste ein eigener Abschnitt mit Taster-Variable, Aktion und optionaler LED.
 
-- Ein Druck übernimmt die Wiedergabe des Quell-Players (etwa des Arbeitszimmers), wenn dort Musik läuft. Läuft dort nichts, startet im Raum die gewählte Playlist.
-- Der nächste Druck gibt übernommene Musik an den Quell-Player zurück. Spielt dieser inzwischen etwas anderes oder wurde die Playlist gestartet, wird die Wiedergabe im Raum nur gestoppt.
-- Als Taster dient eine beliebige Variable, die bei jedem Druck aktualisiert wird, etwa der kurze Tastendruck eines Homematic-Tasters. Ein eigenes Ereignis oder Skript ist nicht nötig.
-- Optional startet ein langer Druck (eigene Variable, etwa der lange Tastendruck desselben Homematic-Tasters) im Raum sofort eine zweite Playlist und ersetzt, was dort gerade läuft – auch übernommene Musik. Der nächste kurze Druck stoppt die Wiedergabe dann nur.
-- Mit „Taster spielt: Radio“ startet der Taster stattdessen einen Sender aus dem Radio-Profil des Players (langer Druck: zweiter Sender); der nächste kurze Druck stoppt ihn. Ein Radiotaster übernimmt keine Musik.
-- Musik- und Radiotaster können im selben Raum nebeneinander arbeiten, etwa zwei Tasten eines Multitasters mit je einer Instanz. Läuft die jeweils andere Art, ersetzt ein Druck sie, statt sie zu stoppen. Jede LED leuchtet nur, solange die Art ihres Tasters läuft; als Radio gilt, was Music Assistant als Radiosender meldet, alles andere als Musik. Ersetzt Radio übernommene Musik, gibt der Musiktaster danach nichts mehr an den Quell-Player zurück.
-- Optional leuchtet eine LED am Taster (Boolean-Variable mit Aktion), solange im Raum Musik läuft – auch wenn die Wiedergabe über App, Kachel oder Skript gestartet oder gestoppt wird.
-- Der Quell-Player ist optional; ohne ihn startet und stoppt der Taster nur die Playlist. Raum- und Quell-Player müssen an derselben `MusicAssistant Connection` hängen.
+- Als Taste dient eine beliebige Variable, die bei jedem Druck aktualisiert wird, etwa der kurze Tastendruck eines Homematic-Tasters. Ein eigenes Ereignis oder Skript ist nicht nötig.
+- Aktionen je Taste: Musik (Übernahme oder Playlist), Radio, Wiedergabe/Pause, Stopp, Lauter, Leiser, Nächster Titel und Vorheriger Titel.
+- Musik: Ein Druck übernimmt die Wiedergabe des Quell-Players (etwa des Arbeitszimmers), wenn dort Musik läuft. Läuft dort nichts, startet im Raum die gewählte Playlist. Der Quell-Player ist optional und muss an derselben `MusicAssistant Connection` hängen wie der Player des Raums.
+- Radio: Ein Druck startet einen Sender aus dem Radio-Profil des Players. Eine Radiotaste übernimmt keine Musik.
+- Der nächste Druck derselben Taste gibt übernommene Musik an den Quell-Player zurück. Spielt dieser inzwischen etwas anderes oder wurde eine Playlist bzw. ein Sender gestartet, wird die Wiedergabe im Raum nur gestoppt. Ein Druck auf eine andere Musik- oder Radiotaste ersetzt die laufende Wiedergabe, statt sie zu stoppen.
+- Optional startet ein langer Druck einer Musik- oder Radiotaste (eigene Variable, etwa der lange Tastendruck derselben Taste) sofort eine zweite Playlist bzw. einen zweiten Sender und ersetzt, was im Raum läuft – auch übernommene Musik.
+- Optional hat jede Taste eine LED (Boolean-Variable mit Aktion). Die LED der Musik- oder Radiotaste, die die Wiedergabe gestartet hat, leuchtet, solange diese läuft. Wurde die Wiedergabe über App, Kachel oder Skript gestartet, leuchten die LEDs aller Tasten ihrer Art; als Radio gilt, was Music Assistant als Radiosender meldet, alles andere als Musik. Die LED einer Bedientaste leuchtet, solange im Raum etwas läuft.
+- Ersetzt Radio übernommene Musik, gibt die Musiktaste danach nichts mehr an den Quell-Player zurück.
 - Pausierte Wiedergabe gilt standardmäßig als nicht laufend; mit „Pausierte Wiedergabe zählt als laufend“ wird sie wie laufende Musik behandelt.
-- Wie die Wiedergabe begonnen wurde, bleibt auch nach einem Neustart erhalten. Fehler beim Übertragen stehen im Meldungsfenster.
+- Welche Taste die Wiedergabe wie begonnen hat, bleibt auch nach einem Neustart erhalten. Fehler beim Übertragen stehen im Meldungsfenster.
+- Bestehende Raumtaster mit nur einer Taste werden beim Update übernommen: ihre Einstellungen stehen danach in Taste 1.
 
 ## Funktionen
 
@@ -211,14 +212,14 @@ MASS_GroupVolumeUp($playerId);
 ### Raumtaster
 
 ```php
-MASS_PressButton($InstanceID);
+MASS_PressButton($InstanceID, $Button);
 ```
 
 ```php
-MASS_PressButtonLong($InstanceID);
+MASS_PressButtonLong($InstanceID, $Button);
 ```
 
-`MASS_PressButton()` löst den Raumtaster aus, als wäre er kurz gedrückt worden, `MASS_PressButtonLong()` wie ein langer Druck. Ist die Instanz nicht vollständig konfiguriert, wird eine Exception ausgelöst.
+`MASS_PressButton()` löst die Taste `$Button` (1–8) aus, als wäre sie kurz gedrückt worden, `MASS_PressButtonLong()` wie ein langer Druck. Ist die Instanz nicht vollständig konfiguriert oder die Taste nicht eingerichtet, wird eine Exception ausgelöst.
 
 ### Configurator
 
@@ -357,18 +358,19 @@ A `MusicAssistant Shortcut` instance provides a tile with one or more buttons. T
 
 ### MusicAssistant Room Button
 
-A `MusicAssistant Room Button` instance connects a wall button to the player of a room, for example the bathroom. Create one instance per room.
+A `MusicAssistant Room Button` instance connects a wall button or remote control with 2, 4, 6 or 8 keys to the player of a room, for example the bathroom. Create one instance per button; below "Number of buttons", each key has its own section with button variable, action and optional LED.
 
-- A press takes over the playback of the source player (for example the study) if it is playing. If nothing is playing there, the selected playlist starts in the room.
-- The next press returns taken over playback to the source player. If the source is playing something else by then, or if the playlist was started, the playback in the room is only stopped.
-- Any variable that is updated on each press can serve as button, for example the short press of a Homematic button. No own event or script is needed.
-- Optionally, a long press (own variable, for example the long press of the same Homematic button) immediately starts a second playlist in the room and replaces whatever is playing there – including taken over playback. The next short press then only stops the playback.
-- With "Button plays: Radio", the button starts a station from the radio profile of the player instead (long press: second station); the next short press stops it. A radio button does not take over music.
-- Music and radio buttons can work side by side in the same room, for example two keys of a multi button with one instance each. If the other kind is playing, a press replaces it instead of stopping it. Each LED is only on while the kind of its button is playing; radio is what Music Assistant reports as a radio station, everything else counts as music. If radio replaces taken over music, the music button no longer returns anything to the source player.
-- Optionally, an LED on the button (boolean variable with an action) is on while the room is playing – also when the playback is started or stopped through the app, the tile or a script.
-- The source player is optional; without it, the button only starts and stops the playlist. Room and source player must be attached to the same `MusicAssistant Connection`.
+- Any variable that is updated on each press can serve as key, for example the short press of a Homematic button. No own event or script is needed.
+- Actions per key: music (take over or playlist), radio, play/pause, stop, volume up, volume down, next title and previous title.
+- Music: A press takes over the playback of the source player (for example the study) if it is playing. If nothing is playing there, the selected playlist starts in the room. The source player is optional and must be attached to the same `MusicAssistant Connection` as the player of the room.
+- Radio: A press starts a station from the radio profile of the player. A radio key does not take over music.
+- The next press of the same key returns taken over playback to the source player. If the source is playing something else by then, or if a playlist or station was started, the playback in the room is only stopped. A press of another music or radio key replaces the playback instead of stopping it.
+- Optionally, a long press of a music or radio key (own variable, for example the long press of the same key) immediately starts a second playlist or station and replaces whatever is playing in the room – including taken over playback.
+- Optionally, each key has an LED (boolean variable with an action). The LED of the music or radio key that started the playback is on while it plays. If the playback was started through the app, the tile or a script, the LEDs of all keys of its kind are on; radio is what Music Assistant reports as a radio station, everything else counts as music. The LED of a control key is on while anything plays in the room.
+- If radio replaces taken over music, the music key no longer returns anything to the source player.
 - Paused playback counts as not playing by default; with "Paused playback counts as playing" it is treated like playing music.
-- How the playback was started is kept across a restart. Transfer errors are shown in the message log.
+- Which key started the playback, and how, is kept across a restart. Transfer errors are shown in the message log.
+- Existing room buttons with a single key are taken over on update: their settings are then found in key 1.
 
 ## Features
 
@@ -484,14 +486,14 @@ MASS_GroupVolumeUp($playerId);
 ### Room Button
 
 ```php
-MASS_PressButton($InstanceID);
+MASS_PressButton($InstanceID, $Button);
 ```
 
 ```php
-MASS_PressButtonLong($InstanceID);
+MASS_PressButtonLong($InstanceID, $Button);
 ```
 
-`MASS_PressButton()` triggers the room button as if it had been pressed shortly, `MASS_PressButtonLong()` like a long press. If the instance is not configured completely, an exception is thrown.
+`MASS_PressButton()` triggers the key `$Button` (1–8) as if it had been pressed shortly, `MASS_PressButtonLong()` like a long press. If the instance is not configured completely or the key is not set up, an exception is thrown.
 
 ### Configurator
 
