@@ -200,6 +200,100 @@ class MusicAssistantPlayerTransferTest extends MusicAssistantTestCase
         $this->assertStringNotContainsString('Player registriert', $debug);
     }
 
+    public function testTransferTargetShowsIdleItemImmediately(): void
+    {
+        [$kitchenId, $officeId, $connectionId] = $this->transferSetup();
+        $this->simulateHttpResult('player_queues/transfer', null);
+
+        IPS_RequestAction($kitchenId, 'TransferTarget', $officeId);
+        $this->sendOfficeQueue($connectionId, 'idle', 'Übertragen');
+
+        $this->assertSame('Übertragen', GetValue(IPS_GetObjectIDByIdent('NowTitle', $officeId)));
+    }
+
+    public function testIdleItemIsIgnoredWithoutTransfer(): void
+    {
+        [, $officeId, $connectionId] = $this->transferSetup();
+
+        $this->sendOfficeQueue($connectionId, 'idle', 'Alter Titel');
+
+        $this->assertSame('', GetValue(IPS_GetObjectIDByIdent('NowTitle', $officeId)));
+    }
+
+    public function testRefusedTransferWithdrawsExpectation(): void
+    {
+        [$kitchenId, $officeId, $connectionId] = $this->transferSetup();
+        $this->simulateHttpApiError('player_queues/transfer');
+
+        IPS_RequestAction($kitchenId, 'TransferTarget', $officeId);
+        $this->sendOfficeQueue($connectionId, 'idle', 'Alter Titel');
+
+        $this->assertSame('', GetValue(IPS_GetObjectIDByIdent('NowTitle', $officeId)));
+    }
+
+    public function testPlayingEndsTransferExpectation(): void
+    {
+        [$kitchenId, $officeId, $connectionId] = $this->transferSetup();
+        $this->simulateHttpResult('player_queues/transfer', null);
+
+        IPS_RequestAction($kitchenId, 'TransferTarget', $officeId);
+        $this->sendOfficeQueue($connectionId, 'playing', 'Übertragen');
+        $this->assertSame('Übertragen', GetValue(IPS_GetObjectIDByIdent('NowTitle', $officeId)));
+        // Nach „playing“ gilt wieder die normale Regel: „idle“ blendet den Titel aus.
+        $this->sendOfficeQueue($connectionId, 'idle', 'Alter Titel');
+
+        $this->assertSame('', GetValue(IPS_GetObjectIDByIdent('NowTitle', $officeId)));
+    }
+
+    /**
+     * @return array{0: int, 1: int, 2: int}
+     */
+    private function transferSetup(): array
+    {
+        $connectionId = $this->createConnection();
+        $kitchenId = $this->createNamedPlayer($connectionId, 'kitchen', 'Küche');
+        $officeId = $this->createNamedPlayer($connectionId, 'office', 'Büro');
+        // Queue-Zuordnung der Connection, damit queue_updated das Büro erreicht.
+        $request = $this->lastSentMessage($connectionId, 'players/get');
+        $this->receiveFromServer($connectionId, [
+            'message_id' => $request['message_id'],
+            'result'     => ['player_id' => 'office']
+        ]);
+        $request = $this->lastSentMessage($connectionId, 'player_queues/get_active_queue');
+        $this->receiveFromServer($connectionId, [
+            'message_id' => $request['message_id'],
+            'result'     => [
+                'queue_id'     => 'queue-office',
+                'active'       => true,
+                'display_name' => 'Büro',
+                'available'    => true,
+                'items'        => 0,
+                'state'        => 'idle',
+                'current_item' => null
+            ]
+        ]);
+        $this->simulateActiveQueues(['kitchen' => 'queue-kitchen', 'office' => 'queue-office']);
+
+        return [$kitchenId, $officeId, $connectionId];
+    }
+
+    private function sendOfficeQueue(int $connectionId, string $state, string $title): void
+    {
+        $this->receiveFromServer($connectionId, [
+            'event'     => 'queue_updated',
+            'object_id' => 'queue-office',
+            'data'      => [
+                'state'        => $state,
+                'current_item' => [
+                    'queue_id'      => 'queue-office',
+                    'queue_item_id' => 'item-' . md5($title),
+                    'name'          => $title,
+                    'media_item'    => ['name' => $title]
+                ]
+            ]
+        ]);
+    }
+
     private function createNamedPlayer(int $connectionId, string $playerId, string $name, bool $showTransfer = true): int
     {
         // Player melden sich nur bei einer aktiven Connection an; erst dann verteilt sie „players_changed“.

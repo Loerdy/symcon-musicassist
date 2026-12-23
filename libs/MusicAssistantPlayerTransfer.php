@@ -58,12 +58,28 @@ trait MusicAssistantPlayerTransfer
         if ($targetQueueId === $sourceQueueId) {
             throw new Exception($this->Translate('Source and target play the same queue.'));
         }
-        // Ohne auto_play spielt das Ziel nur weiter, wenn die Quelle gerade spielte (dokumentiertes Standardverhalten).
-        $this->sendApiRequest('player_queues/transfer', [
-            'source_queue_id' => $sourceQueueId,
-            'target_queue_id' => $targetQueueId
-        ]);
+        $this->announceTransferToTarget($targetInstanceId, true);
+        try {
+            // Ohne auto_play spielt das Ziel nur weiter, wenn die Quelle gerade spielte (dokumentiertes Standardverhalten).
+            $this->sendApiRequest('player_queues/transfer', [
+                'source_queue_id' => $sourceQueueId,
+                'target_queue_id' => $targetQueueId
+            ]);
+        } catch (Throwable $e) {
+            $this->announceTransferToTarget($targetInstanceId, false);
+            throw $e;
+        }
         $this->SendDebug('Transfer', 'Wiedergabe an Instanz #' . $targetInstanceId . ' übertragen', 0);
+    }
+
+    // Optional: schlägt die Ankündigung fehl, zeigt das Ziel den Titel wie bisher erst bei „playing“.
+    private function announceTransferToTarget(int $targetInstanceId, bool $expected): void
+    {
+        try {
+            @MASS_ExpectTransfer($targetInstanceId, $expected);
+        } catch (Throwable $e) {
+            $this->SendDebug('Transfer', 'Ziel #' . $targetInstanceId . ' konnte nicht vorbereitet werden: ' . $e->getMessage(), 0);
+        }
     }
 
     private function transferTargetPlayerId(int $targetInstanceId): string

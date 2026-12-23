@@ -6,6 +6,7 @@
 - Der Player merkt sich den von Music Assistant gemeldeten Medientyp des aktuellen Elements; `MASS_GetMediaType()` liefert ihn, etwa `track` oder `radio`.
 - Behoben: Ein Player zeigte nach einer langsamen oder fehlgeschlagenen Abfrage seiner Warteschlange (etwa direkt nach einem Neustart von Music Assistant) bis zum nächsten Verbindungsaufbau keinen Titel, kein Cover und keinen Wiedergabestatus mehr an; nur Lautstärke und Stummschaltung wurden aktualisiert. Die Connection fragt die fehlende Warteschlange jetzt nach, sobald Music Assistant eine Änderung meldet oder der Player sich erneut anmeldet. Eine verspätete Antwort löscht keine bestehende Zuordnung mehr, und auf Antworten wird 30 statt 15 Sekunden gewartet.
 - Die große Querformat-Kachel des Players blendet die Scrollleiste der Bedienelemente aus (sie war in Edge, Chrome und Brave sichtbar); Scrollen bleibt möglich.
+- Beim Übertragen der Wiedergabe zeigt der Ziel-Player Titel und Cover sofort an, sobald Music Assistant sie meldet, und nicht erst nach dem Start der Wiedergabe (bisher bis zu 30 Sekunden später). Dazu gibt es die neue Funktion `MASS_ExpectTransfer`.
 
 ## v2.6.0 — 2026-12-18
 
