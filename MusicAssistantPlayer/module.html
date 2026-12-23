@@ -638,6 +638,12 @@
                 max-width: 720px;
                 max-height: calc(100cqh - 2 * var(--fullscreen-padding));
                 overflow-y: auto;
+                /* Scrollen bleibt möglich, nur die Leiste wird ausgeblendet (Edge/Brave/Chrome zeigen sonst klassische Leisten). */
+                scrollbar-width: none;
+            }
+
+            .details::-webkit-scrollbar {
+                display: none;
             }
 
             .title {
