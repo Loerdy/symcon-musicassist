@@ -39,8 +39,6 @@ class MusicAssistantPlayer extends IPSModule
     // Bewertung => Wert für music/favorites/set_item (null hebt Like und Dislike auf).
     private const RATING_TO_FAVORITE = [0 => null, 1 => true, 2 => false];
     private const COVER_SEMAPHORE_TIMEOUT = 5000;
-    // So lange zeigt ein Übertragungsziel den gemeldeten Titel schon vor „playing“ an.
-    private const TRANSFER_EXPECT_SECONDS = 60;
     private const GROUP_MEMBER_VOLUME_SEMAPHORE_TIMEOUT = 40000;
     private const GROUP_MEMBER_REMOVAL_CONFIRMATION_DELAY = 1500;
     private const GROUP_MEMBER_REMOVAL_CONFIRMATION_ATTEMPTS = 3;
@@ -496,13 +494,7 @@ class MusicAssistantPlayer extends IPSModule
                 }
                 $isIdle = is_string($data['state'] ?? null)
                     && strtolower(trim($data['state'])) === 'idle';
-                // Ein Übertragungsziel meldet den übernommenen Titel zunächst mit „idle“; sonst gilt ein Titel
-                // bei „idle“ als veraltet und wird nicht angezeigt.
-                $transferExpected = $this->transferExpected();
-                if ($transferExpected && is_string($data['state'] ?? null) && !$isIdle) {
-                    $this->SetBuffer('TransferExpectedUntil', '');
-                }
-                if ($hasCurrentItem && ($data['current_item'] === null || !$isIdle || $transferExpected)) {
+                if ($hasCurrentItem && ($data['current_item'] === null || !$isIdle)) {
                     if ($this->updateMetadataFromQueueItem($data['current_item'])) {
                         $this->SendDebug('queue_updated', 'Metadaten aktualisiert', 0);
                     }
@@ -524,11 +516,11 @@ class MusicAssistantPlayer extends IPSModule
                         $this->SendDebug('Favorite', 'Titel konnte nicht aufgelöst werden: ' . $e->getMessage(), 0);
                     }
                 }
-                if (array_key_exists('state', $data) && !$transferExpected) {
+                if (array_key_exists('state', $data)) {
                     $this->updateMetadataVisibilityFromQueueState($data['state']);
                 }
                 try {
-                    if ($isIdle && !$transferExpected) {
+                    if ($isIdle) {
                         $this->clearCover();
                     } elseif ($hasCurrentItem) {
                         $this->updateCoverFromQueueItem($data['current_item'], $data['state'] ?? null);
@@ -1132,25 +1124,6 @@ class MusicAssistantPlayer extends IPSModule
     public function TransferPlayback(int $TargetInstanceID): void
     {
         $this->transferPlaybackTo($TargetInstanceID);
-    }
-
-    // Wird vom Quell-Player vor einer Übertragung aufgerufen, damit das Ziel den übernommenen Titel sofort zeigt.
-    public function ExpectTransfer(bool $Expected): void
-    {
-        $this->SetBuffer('TransferExpectedUntil', $Expected ? (string)(time() + self::TRANSFER_EXPECT_SECONDS) : '');
-    }
-
-    private function transferExpected(): bool
-    {
-        $until = $this->GetBuffer('TransferExpectedUntil');
-        if ($until === '') {
-            return false;
-        }
-        if (!ctype_digit($until) || (int)$until < time()) {
-            $this->SetBuffer('TransferExpectedUntil', '');
-            return false;
-        }
-        return true;
     }
 
     // Medientyp des aktuellen Queue-Elements laut Music Assistant, z. B. „track“ oder „radio“; leer, wenn unbekannt.
