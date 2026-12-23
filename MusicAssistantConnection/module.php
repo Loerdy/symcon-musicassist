@@ -25,6 +25,9 @@ class MusicAssistantConnection extends IPSModule
     private const RESYNC_MAX_ATTEMPTS = 3;
     private const RESYNC_RETRY_DELAY_SECONDS = 5;
     private const RESYNC_PROCESSING_TIMEOUT_SECONDS = 15;
+    // Nach einem Neustart von Music Assistant antwortet der Server mitunter erst nach mehr als 15 Sekunden.
+    private const QUEUE_REQUEST_TIMEOUT_SECONDS = 30;
+    private const QUEUE_RECOVERY_INTERVAL_SECONDS = 30;
     private const API_COMMANDS = [
         'players/cmd/previous',
         'players/cmd/stop',
@@ -391,6 +394,8 @@ class MusicAssistantConnection extends IPSModule
                         'Data' => $data
                     ], JSON_THROW_ON_ERROR));
                     $this->SendDebug('queue_updated', 'Weitergeleitet an ' . count($playerIds) . ' Player', 0);
+                } else {
+                    $this->recoverMissingQueueMapping($queueId);
                 }
             }
             return '';
@@ -523,6 +528,15 @@ class MusicAssistantConnection extends IPSModule
         }
         if ($this->GetStatus() === 102) {
             $this->startPlayerResync($playerId);
+            // Ein bereits abgeschlossener Resync wird nicht wiederholt; fehlt die Queue-Zuordnung trotzdem,
+            // fragt die erneute Registrierung die aktive Queue nach.
+            try {
+                if (!$isNew && !$this->hasQueueMapping($playerId)) {
+                    $this->requestActiveQueue($playerId);
+                }
+            } catch (Throwable $e) {
+                $this->SendDebug('Active Queue', 'Queue-Zuordnung konnte nicht geprüft werden: ' . $playerId, 0);
+            }
         }
         return json_encode(['success' => true]);
     }
@@ -1621,6 +1635,50 @@ class MusicAssistantConnection extends IPSModule
             && is_int($result['items'] ?? null);
     }
 
+    private function hasQueueMapping(string $playerId): bool
+    {
+        return $this->withStateLock(function () use ($playerId): bool {
+            $playerQueues = $this->readJsonBuffer('PlayerQueues');
+            return is_string($playerQueues[$playerId] ?? null) && $playerQueues[$playerId] !== '';
+        });
+    }
+
+    // Ein queue_updated ohne Zuordnung kann nach einem fehlgeschlagenen Resync dauerhaft verloren gehen. Die
+    // Übereinstimmung von Queue- und Player-ID wählt nur den nachzufragenden Player aus; die Zuordnung selbst
+    // setzt weiterhin ausschließlich die Antwort von player_queues/get_active_queue.
+    private function recoverMissingQueueMapping(string $queueId): void
+    {
+        try {
+            $this->tryRecoverMissingQueueMapping($queueId);
+        } catch (Throwable $e) {
+            $this->SendDebug('Active Queue', 'Fehlende Queue-Zuordnung konnte nicht nachgefragt werden: ' . $queueId, 0);
+        }
+    }
+
+    private function tryRecoverMissingQueueMapping(string $queueId): void
+    {
+        $request = $this->withStateLock(function () use ($queueId): bool {
+            $registeredPlayers = $this->readJsonBuffer('RegisteredPlayers');
+            $playerQueues = $this->readJsonBuffer('PlayerQueues');
+            if (!isset($registeredPlayers[$queueId]) || isset($playerQueues[$queueId])) {
+                return false;
+            }
+            $recovery = $this->readJsonBuffer('QueueRecoveryAt');
+            $now = time();
+            if ((int)($recovery[$queueId] ?? 0) > $now - self::QUEUE_RECOVERY_INTERVAL_SECONDS) {
+                return false;
+            }
+            $recovery[$queueId] = $now;
+            $this->writeJsonBuffer('QueueRecoveryAt', $recovery);
+            return true;
+        });
+        if (!$request) {
+            return;
+        }
+        $this->SendDebug('Active Queue', 'Fehlende Queue-Zuordnung, frage nach: ' . $queueId, 0);
+        $this->requestActiveQueue($queueId);
+    }
+
     private function setQueueMapping(string $playerId, string $queueId, string $generation): bool
     {
         $result = $this->withStateLock(function () use ($playerId, $queueId, $generation): array {
@@ -1721,14 +1779,12 @@ class MusicAssistantConnection extends IPSModule
     {
         $expired = $this->withStateLock(function (): array {
             $pending = $this->readJsonBuffer('PendingQueueRequests');
-            $playerQueues = $this->readJsonBuffer('PlayerQueues');
-            $queuePlayers = $this->readJsonBuffer('QueuePlayers');
             $resyncPlayers = $this->readJsonBuffer('ResyncPlayers');
             $expired = [];
-            $mappingChanged = false;
             $resyncChanged = false;
             foreach ($pending as $messageId => $request) {
-                if (!is_array($request) || (int)($request['Started'] ?? 0) <= time() - 15) {
+                if (!is_array($request)
+                    || (int)($request['Started'] ?? 0) <= time() - self::QUEUE_REQUEST_TIMEOUT_SECONDS) {
                     if (is_array($request)) {
                         $request['MessageId'] = (string)$messageId;
                         $playerId = $request['PlayerID'] ?? null;
@@ -1746,26 +1802,13 @@ class MusicAssistantConnection extends IPSModule
                             $resyncChanged = true;
                         }
                     }
+                    // Eine ausbleibende Antwort sagt nichts über die Queue aus; eine bestehende Zuordnung bleibt erhalten.
                     $expired[] = $request;
                     unset($pending[$messageId]);
-                    if (is_array($request)
-                        && is_string($request['PlayerID'] ?? null)
-                        && ($request['Type'] ?? null) !== 'GetPlayerSnapshot'
-                        && ($request['Generation'] ?? null) === $this->GetBuffer('ConnectionGeneration')) {
-                        $mappingChanged = $this->removeQueueMappingFromState(
-                            $request['PlayerID'],
-                            $playerQueues,
-                            $queuePlayers
-                        ) || $mappingChanged;
-                    }
                 }
             }
             if (count($expired) > 0) {
                 $this->writeJsonBuffer('PendingQueueRequests', $pending);
-            }
-            if ($mappingChanged) {
-                $this->writeJsonBuffer('PlayerQueues', $playerQueues);
-                $this->writeJsonBuffer('QueuePlayers', $queuePlayers);
             }
             if ($resyncChanged) {
                 $this->writeJsonBuffer('ResyncPlayers', $resyncPlayers);
@@ -1929,6 +1972,7 @@ class MusicAssistantConnection extends IPSModule
         $this->SetBuffer('PlayerQueues', '{}');
         $this->SetBuffer('QueuePlayers', '{}');
         $this->SetBuffer('QueueHints', '{}');
+        $this->SetBuffer('QueueRecoveryAt', '{}');
     }
 
     private function releaseResyncReservation(string $playerId, string $generation): void
