@@ -361,26 +361,15 @@ class MusicAssistantConnection extends IPSModule
             $objectId = $message['object_id'] ?? null;
             $data = $message['data'] ?? null;
             if ($this->GetStatus() === 102 && is_string($objectId) && $objectId !== '' && is_array($data)) {
-                $forwardStart = microtime(true);
                 $this->SendDataToChildren(json_encode([
                     'DataID' => self::CONNECTION_EVENT,
                     'Event' => 'player_updated',
                     'ObjectID' => $objectId,
                     'Data' => $data
                 ], JSON_THROW_ON_ERROR));
-                $this->SendDebug(
-                    'player_updated',
-                    'Weitergeleitet für ObjectID=' . $objectId . ' (' . $this->elapsedMilliseconds($forwardStart) . ' ms)',
-                    0
-                );
+                $this->SendDebug('player_updated', 'Weitergeleitet für ObjectID=' . $objectId, 0);
                 if ($this->queueRelevantPlayerDataChanged($objectId, $data)) {
-                    $requestStart = microtime(true);
                     $this->requestActiveQueue($objectId);
-                    $this->SendDebug(
-                        'player_updated',
-                        'Queue-Abfrage für ObjectID=' . $objectId . ' (' . $this->elapsedMilliseconds($requestStart) . ' ms)',
-                        0
-                    );
                 }
             }
             return '';
@@ -397,7 +386,6 @@ class MusicAssistantConnection extends IPSModule
                 $playerIds = $queuePlayers[$queueId] ?? [];
                 if (is_array($playerIds) && count($playerIds) > 0) {
                     $playerIds = array_values(array_filter($playerIds, 'is_string'));
-                    $forwardStart = microtime(true);
                     $this->SendDataToChildren(json_encode([
                         'DataID' => self::CONNECTION_EVENT,
                         'Event' => 'queue_updated',
@@ -405,12 +393,7 @@ class MusicAssistantConnection extends IPSModule
                         'PlayerIDs' => $playerIds,
                         'Data' => $data
                     ], JSON_THROW_ON_ERROR));
-                    $this->SendDebug(
-                        'queue_updated',
-                        'Weitergeleitet an ' . count($playerIds) . ' Player ('
-                            . $this->elapsedMilliseconds($forwardStart) . ' ms)',
-                        0
-                    );
+                    $this->SendDebug('queue_updated', 'Weitergeleitet an ' . count($playerIds) . ' Player', 0);
                 } else {
                     $this->recoverMissingQueueMapping($queueId);
                 }
@@ -2152,11 +2135,6 @@ class MusicAssistantConnection extends IPSModule
     private function isStateSemaphoreTimeout(Throwable $error): bool
     {
         return $error instanceof RuntimeException && $error->getCode() === self::STATE_SEMAPHORE_ERROR;
-    }
-
-    private function elapsedMilliseconds(float $start): int
-    {
-        return (int)round((microtime(true) - $start) * 1000);
     }
 
     private function withStateLock(callable $operation)
