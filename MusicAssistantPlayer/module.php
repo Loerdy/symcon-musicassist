@@ -133,6 +133,7 @@ class MusicAssistantPlayer extends IPSModule
         } catch (Throwable $e) {
             $this->SendDebug('Group member volumes', 'Ausstehende Aktualisierung konnte nicht verworfen werden: ' . $e->getMessage(), 0);
         }
+        $this->SetReceiveDataFilter($this->buildReceiveDataFilter());
         $this->configureVisualizationType();
         $this->registerParentStatusMessage();
         $this->registerWithParent();
@@ -429,6 +430,24 @@ class MusicAssistantPlayer extends IPSModule
         ];
 
         return json_encode($form);
+    }
+
+    private function buildReceiveDataFilter(): string
+    {
+        // IP-Symcon ruft ReceiveData() für jede Instanz einzeln auf; ohne Filter kostet jedes Event der Connection
+        // einen PHP-Aufruf pro Player, auch wenn es einen anderen Player betrifft. Die ID wird so kodiert, wie
+        // die Connection sie mit json_encode() weiterleitet. Ein zu viel durchgelassenes Event prüft ReceiveData().
+        $id = preg_quote(json_encode(trim($this->ReadPropertyString('PlayerID')), JSON_THROW_ON_ERROR));
+        $alternatives = [
+            '"Event":"(profiles_updated|media_item_updated|players_changed|favorite_updated)"',
+            '"ObjectID":' . $id,
+            '"PlayerIDs":\[("([^"\\\\]|\\\\.)*",)*' . $id
+        ];
+        // Die Mitglieder einer Gruppe wechseln zur Laufzeit; ihre Lautstärken kommen über deren player_updated.
+        if ($this->ReadPropertyBoolean('ShowGroupMemberVolumes')) {
+            $alternatives[] = '"Event":"player_updated"';
+        }
+        return '.*(' . implode('|', $alternatives) . ').*';
     }
 
     public function ReceiveData($JSONString): string
