@@ -438,7 +438,13 @@ class MusicAssistantPlayer extends IPSModule
             return '';
         }
 
-        $playerId = trim($this->ReadPropertyString('PlayerID'));
+        // Beim Library-Update leitet IP-Symcon mitunter Daten weiter, bevor die neu geladene Instanz verfügbar ist;
+        // ReadPropertyString() liefert dann false. Das Ereignis wird verworfen.
+        $playerId = @$this->ReadPropertyString('PlayerID');
+        if (!is_string($playerId)) {
+            return '';
+        }
+        $playerId = trim($playerId);
         if (($packet['Event'] ?? null) === 'profiles_updated') {
             // Der Configurator hat Playlist- oder Radio-Profile neu geladen; Auswahl und Kachel folgen dem Profil.
             $this->resetInvalidMediaSelection('Playlist', 'PlaylistProfile', 'ResetPlaylist');

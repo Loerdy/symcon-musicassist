@@ -9,6 +9,14 @@ class MusicAssistantPlayerStubCompat extends MusicAssistantPlayer
 {
     use DocumentedAttributeWrites;
 
+    // Simuliert die beim Library-Update noch nicht verfügbare Instanzschnittstelle.
+    public static bool $interfaceUnavailable = false;
+
+    protected function ReadPropertyString($Name)
+    {
+        return self::$interfaceUnavailable ? false : parent::ReadPropertyString($Name);
+    }
+
     // Die Stubs führen Timer nicht aus; Tests prüfen das geplante Intervall und rufen die Zielmethode selbst auf.
     public function GetTimerIntervalForTest(string $Ident): int
     {

@@ -35,6 +35,24 @@ class MusicAssistantDataFlowTest extends MusicAssistantTestCase
         $this->assertTrue(GetValue($this->variableId($playerInstanceId, 'Mute')));
     }
 
+    public function testDataForUnavailableInstanceIsDiscarded(): void
+    {
+        $connectionId = $this->createConnection();
+        $playerInstanceId = $this->createPlayer($connectionId, self::PLAYER_ID);
+        $this->authenticateAndRegister($connectionId, $playerInstanceId);
+
+        MusicAssistantPlayerStubCompat::$interfaceUnavailable = true;
+        try {
+            $this->sendPlayerUpdated($connectionId, self::PLAYER_ID, ['volume_level' => 37, 'volume_muted' => true]);
+        } finally {
+            MusicAssistantPlayerStubCompat::$interfaceUnavailable = false;
+        }
+        $this->assertNotSame(37, GetValue($this->variableId($playerInstanceId, 'VolumeLevel')));
+
+        $this->sendPlayerUpdated($connectionId, self::PLAYER_ID, ['volume_level' => 37, 'volume_muted' => true]);
+        $this->assertSame(37, GetValue($this->variableId($playerInstanceId, 'VolumeLevel')));
+    }
+
     public function testPlayerUpdatedForOtherPlayerIsIgnored(): void
     {
         $connectionId = $this->createConnection();
