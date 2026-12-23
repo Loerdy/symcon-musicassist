@@ -40,6 +40,7 @@
             "Room button failed: %s": "Raumtaster fehlgeschlagen: %s",
             "Switching the LED failed: %s": "LED konnte nicht geschaltet werden: %s",
             "The player #%d has no playback variable.": "Der Player #%d hat keine Wiedergabe-Variable.",
+            "The player #%d is not available.": "Der Player #%d ist nicht verfügbar.",
             "Not available (%d)": "Nicht verfügbar (%d)",
             "The room button semaphore could not be acquired.": "Die Semaphore des Raumtasters konnte nicht erworben werden."
         }

@@ -54,6 +54,7 @@ class MusicAssistantRoomButtonTest extends MusicAssistantTestCase
     protected function tearDown(): void
     {
         MusicAssistantRoomButtonStubCompat::$now = null;
+        MusicAssistantRoomButtonStubCompat::$playerUnavailable = false;
         parent::tearDown();
     }
 
@@ -816,6 +817,58 @@ class MusicAssistantRoomButtonTest extends MusicAssistantTestCase
             'Switching the LED failed',
             json_encode(IPS\LogServer::getLogMessages((string)$roomButtonId))
         );
+    }
+
+    public function testUnavailablePlayerDelaysLedWithoutError(): void
+    {
+        $ledId = $this->createLed();
+        $roomButtonId = $this->createRoomButton(['Button1LedVariableID' => $ledId] + $this->defaults());
+        $this->simulateHttpResult('player_queues/play_media', null);
+        MASS_PressButton($roomButtonId, 1);
+        $this->setMediaType($this->bathId, 'track');
+        $this->setTransport($this->bathId, self::PLAYING);
+        $this->clearHttpCalls();
+
+        // Während des Library-Updates ist die Schnittstelle des Players noch nicht verfügbar.
+        MusicAssistantRoomButtonStubCompat::$playerUnavailable = true;
+        MusicAssistantRoomButtonStubCompat::$now += self::START_GRACE_SECONDS + 1;
+        IPS_RequestAction($roomButtonId, 'Process', 0);
+
+        $this->assertSame([], $this->httpCalls());
+        $this->assertSame(5000, $this->roomButton($roomButtonId)->GetTimerIntervalForTest('Process'));
+        $this->assertSame([], IPS\LogServer::getLogMessages((string)$roomButtonId));
+        $this->assertSame(1, $this->roomButton($roomButtonId)->ReadAttributeForTest('ActiveButton'));
+
+        MusicAssistantRoomButtonStubCompat::$playerUnavailable = false;
+        IPS_RequestAction($roomButtonId, 'Process', 0);
+
+        $this->assertSame([['command' => 'players/cmd/volume_mute', 'args' => ['player_id' => 'led', 'muted' => true]]], $this->httpCalls());
+        $this->assertSame(1, $this->roomButton($roomButtonId)->ReadAttributeForTest('ActiveButton'));
+        $this->assertSame([], IPS\LogServer::getLogMessages((string)$roomButtonId));
+    }
+
+    public function testPermanentlyUnavailablePlayerIsLoggedAfterRetries(): void
+    {
+        $ledId = $this->createLed();
+        $roomButtonId = $this->createRoomButton(['Button1LedVariableID' => $ledId] + $this->defaults());
+        $this->setTransport($this->bathId, self::PLAYING);
+        MusicAssistantRoomButtonStubCompat::$playerUnavailable = true;
+
+        for ($attempt = 1; $attempt <= 3; $attempt++) {
+            $this->roomButton($roomButtonId)->MessageSink(1, $this->transportId($this->bathId), VM_UPDATE, [self::PLAYING, true, self::IDLE]);
+            IPS_RequestAction($roomButtonId, 'Process', 0);
+            $this->assertSame(5000, $this->roomButton($roomButtonId)->GetTimerIntervalForTest('Process'));
+        }
+        $this->assertSame([], IPS\LogServer::getLogMessages((string)$roomButtonId));
+
+        IPS_RequestAction($roomButtonId, 'Process', 0);
+
+        $this->assertSame(0, $this->roomButton($roomButtonId)->GetTimerIntervalForTest('Process'));
+        $this->assertStringContainsString(
+            'is not available',
+            json_encode(IPS\LogServer::getLogMessages((string)$roomButtonId))
+        );
+        $this->assertSame([], $this->httpCalls());
     }
 
     // Hilfsfunktionen

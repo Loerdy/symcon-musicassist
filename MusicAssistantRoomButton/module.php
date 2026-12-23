@@ -67,6 +67,10 @@ class MusicAssistantRoomButton extends IPSModule
     private const PROCESS_DELAY = 100;
     // So lange nach einem Start gilt ein Stopp oder die noch laufende andere Art als Übergang, nicht als Ende.
     private const START_GRACE_SECONDS = 10;
+    // Beim Library-Update lädt IP-Symcon die Player nacheinander neu; bis dahin wird die LED später erneut geschaltet.
+    private const LED_RETRY_DELAY = 5000;
+    private const LED_MAX_RETRIES = 3;
+    private const ERROR_PLAYER_UNAVAILABLE = 1;
     private const SEMAPHORE_TIMEOUT = 15000;
     private const QUEUE_SEMAPHORE_TIMEOUT = 2000;
     private const STATUS_INVALID_ROOM_PLAYER = 201;
@@ -400,11 +404,29 @@ class MusicAssistantRoomButton extends IPSModule
         if ($led || $presses !== []) {
             try {
                 $this->syncState();
+                $this->SetBuffer('LedRetries', '0');
             } catch (Throwable $e) {
+                if ($e->getCode() === self::ERROR_PLAYER_UNAVAILABLE && $this->retryLed()) {
+                    $this->SendDebug('LED', $e->getMessage() . '; neuer Versuch folgt', 0);
+                    return;
+                }
+                $this->SetBuffer('LedRetries', '0');
                 $this->SendDebug('LED failed', $e->getMessage(), 0);
                 $this->LogMessage(sprintf($this->Translate('Switching the LED failed: %s'), $e->getMessage()), KL_ERROR);
             }
         }
+    }
+
+    private function retryLed(): bool
+    {
+        $retries = (int)$this->GetBuffer('LedRetries');
+        if ($retries >= self::LED_MAX_RETRIES) {
+            return false;
+        }
+        $this->SetBuffer('LedRetries', (string)($retries + 1));
+        $this->SetBuffer('PendingLed', '1');
+        $this->SetTimerInterval('Process', self::LED_RETRY_DELAY);
+        return true;
     }
 
     private function handlePress(int $button): void
@@ -614,7 +636,26 @@ class MusicAssistantRoomButton extends IPSModule
 
     private function roomPlaysRadio(): bool
     {
-        return MASS_GetMediaType($this->ReadPropertyInteger('RoomPlayerID')) === self::MEDIA_TYPE_RADIO;
+        $playerId = $this->ReadPropertyInteger('RoomPlayerID');
+        try {
+            $mediaType = $this->playerMediaType($playerId);
+        } catch (Throwable $e) {
+            $mediaType = null;
+        }
+        // Ohne Medientyp wird nichts entschieden, damit keine Tastenzuordnung aufgrund einer fehlenden Antwort verloren geht.
+        if (!is_string($mediaType)) {
+            throw new RuntimeException(
+                sprintf($this->Translate('The player #%d is not available.'), $playerId),
+                self::ERROR_PLAYER_UNAVAILABLE
+            );
+        }
+        return $mediaType === self::MEDIA_TYPE_RADIO;
+    }
+
+    // In Tests ersetzbar.
+    protected function playerMediaType(int $playerId)
+    {
+        return @MASS_GetMediaType($playerId);
     }
 
     private function isPlaying(int $playerId): bool

@@ -8,6 +8,8 @@ class MusicAssistantRoomButtonStubCompat extends MusicAssistantRoomButton
 {
     // Gemeinsame Testuhr in Sekunden; null verwendet die echte Zeit.
     public static ?float $now = null;
+    // Simuliert einen Player, dessen Schnittstelle beim Library-Update noch nicht verfügbar ist.
+    public static bool $playerUnavailable = false;
 
     // Die Stubs führen Timer nicht aus; Tests prüfen das geplante Intervall und rufen die Zielaktion selbst auf.
     public function GetTimerIntervalForTest(string $Ident): int
@@ -28,5 +30,13 @@ class MusicAssistantRoomButtonStubCompat extends MusicAssistantRoomButton
     protected function now(): float
     {
         return self::$now ?? parent::now();
+    }
+
+    protected function playerMediaType(int $playerId)
+    {
+        if (self::$playerUnavailable) {
+            throw new TypeError('MusicAssistantPlayer::GetMediaType(): Return value must be of type string, false returned');
+        }
+        return parent::playerMediaType($playerId);
     }
 }
