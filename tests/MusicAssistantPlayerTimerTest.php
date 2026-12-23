@@ -438,6 +438,40 @@ class MusicAssistantPlayerTimerTest extends MusicAssistantTestCase
         $this->assertSame(0, $this->timerInterval($playerInstanceId, 'RefreshGroupMemberVolumes'));
     }
 
+    public function testReceiveDataFilterFollowsGroupMembers(): void
+    {
+        [$connectionId, $playerInstanceId] = $this->createGroupWithMembers(['member-1', 'member-2']);
+
+        $this->assertTrue($this->filterPassesPlayerUpdated($playerInstanceId, 'member-1'));
+        $this->assertTrue($this->filterPassesPlayerUpdated($playerInstanceId, 'member-2'));
+        $this->assertTrue($this->filterPassesPlayerUpdated($playerInstanceId, self::GROUP_ID));
+        $this->assertFalse($this->filterPassesPlayerUpdated($playerInstanceId, 'member-9'));
+        $this->assertFalse($this->filterPassesPlayerUpdated($playerInstanceId, 'member-10'));
+
+        // Ein neues Mitglied kommt schon vor der Aktualisierung durch, damit seine Lautstärke nicht verloren geht.
+        $this->sendGroupMembers($connectionId, ['member-1', 'member-2', 'member-3']);
+        $this->assertTrue($this->filterPassesPlayerUpdated($playerInstanceId, 'member-3'));
+
+        $this->simulateHttpResult('players/all', $this->playersSnapshot(['member-1', 'member-3']));
+        $this->sendGroupMembers($connectionId, ['member-1', 'member-3']);
+        IPS_RequestAction($playerInstanceId, 'RefreshGroupMemberVolumes', 0);
+        // Bis zur Bestätigung des entfernten Mitglieds sind die Mitglieder unklar; dann kommt jedes Event durch.
+        $this->assertTrue($this->filterPassesPlayerUpdated($playerInstanceId, 'member-9'));
+
+        IPS_RequestAction($playerInstanceId, 'RefreshGroupMemberVolumes', 0);
+        $this->assertTrue($this->filterPassesPlayerUpdated($playerInstanceId, 'member-3'));
+        $this->assertFalse($this->filterPassesPlayerUpdated($playerInstanceId, 'member-2'));
+        $this->assertFalse($this->filterPassesPlayerUpdated($playerInstanceId, 'member-9'));
+    }
+
+    public function testReceiveDataFilterWithoutMemberVolumesPassesOnlyOwnPlayer(): void
+    {
+        [, $playerInstanceId] = $this->createActivePlayer(self::PLAYER_ID, []);
+
+        $this->assertTrue($this->filterPassesPlayerUpdated($playerInstanceId, self::PLAYER_ID));
+        $this->assertFalse($this->filterPassesPlayerUpdated($playerInstanceId, 'member-1'));
+    }
+
     public function testMemberVolumeStepsSendCommandForMember(): void
     {
         [, $playerInstanceId] = $this->createGroupWithMembers(['member-1', 'member-2']);
@@ -781,6 +815,18 @@ class MusicAssistantPlayerTimerTest extends MusicAssistantTestCase
             'object_id' => $playerId,
             'data'      => $data
         ]);
+    }
+
+    private function filterPassesPlayerUpdated(int $playerInstanceId, string $objectId): bool
+    {
+        $filter = IPS\InstanceManager::getInstanceInterface($playerInstanceId)->GetReceiveDataFilter();
+        $packet = json_encode([
+            'DataID'   => '{00000000-0000-0000-0000-000000000000}',
+            'Event'    => 'player_updated',
+            'ObjectID' => $objectId,
+            'Data'     => ['volume_level' => 10]
+        ], JSON_THROW_ON_ERROR);
+        return preg_match('/' . $filter . '/', $packet) === 1;
     }
 
     private function sendGroupMembers(int $connectionId, array $memberIds): void

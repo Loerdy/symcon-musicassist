@@ -133,7 +133,7 @@ class MusicAssistantPlayer extends IPSModule
         } catch (Throwable $e) {
             $this->SendDebug('Group member volumes', 'Ausstehende Aktualisierung konnte nicht verworfen werden: ' . $e->getMessage(), 0);
         }
-        $this->SetReceiveDataFilter($this->buildReceiveDataFilter());
+        $this->applyReceiveDataFilter(true);
         $this->configureVisualizationType();
         $this->registerParentStatusMessage();
         $this->registerWithParent();
@@ -432,7 +432,8 @@ class MusicAssistantPlayer extends IPSModule
         return json_encode($form);
     }
 
-    private function buildReceiveDataFilter(): string
+    // $memberIds: Gruppenmitglieder, deren player_updated zusätzlich ankommen; null lässt alle player_updated durch.
+    private function buildReceiveDataFilter(?array $memberIds): string
     {
         // IP-Symcon ruft ReceiveData() für jede Instanz einzeln auf; ohne Filter kostet jedes Event der Connection
         // einen PHP-Aufruf pro Player, auch wenn es einen anderen Player betrifft. Die ID wird so kodiert, wie
@@ -443,11 +444,47 @@ class MusicAssistantPlayer extends IPSModule
             '"ObjectID":' . $id,
             '"PlayerIDs":\[("([^"\\\\]|\\\\.)*",)*' . $id
         ];
-        // Die Mitglieder einer Gruppe wechseln zur Laufzeit; ihre Lautstärken kommen über deren player_updated.
-        if ($this->ReadPropertyBoolean('ShowGroupMemberVolumes')) {
+        if ($memberIds === null) {
             $alternatives[] = '"Event":"player_updated"';
+        } elseif ($memberIds !== []) {
+            $memberPatterns = array_map(
+                static fn (string $memberId): string => preg_quote(json_encode($memberId, JSON_THROW_ON_ERROR)),
+                $memberIds
+            );
+            $alternatives[] = '"Event":"player_updated","ObjectID":(' . implode('|', $memberPatterns) . ')';
         }
         return '.*(' . implode('|', $alternatives) . ').*';
+    }
+
+    private function applyReceiveDataFilter(bool $force = false): void
+    {
+        if (!$this->ReadPropertyBoolean('ShowGroupMemberVolumes')) {
+            $this->setReceiveDataFilterIfChanged($this->buildReceiveDataFilter([]), $force);
+            return;
+        }
+        try {
+            // Unter der Sperre, damit ein älterer Mitgliederstand keinen bereits gesetzten neueren Filter überschreibt.
+            $this->withGroupMemberVolumeLock(function () use ($force): void {
+                $this->setReceiveDataFilterIfChanged(
+                    $this->buildReceiveDataFilter($this->groupMemberReceiveDataFilterIdsUnlocked()),
+                    $force
+                );
+            });
+        } catch (Throwable $e) {
+            // Lieber zu viele Events durchlassen als Lautstärken der Mitglieder zu verlieren; ReceiveData() prüft selbst.
+            $this->SendDebug('ReceiveDataFilter', 'Mitglieder konnten nicht ermittelt werden: ' . $e->getMessage(), 0);
+            $this->setReceiveDataFilterIfChanged($this->buildReceiveDataFilter(null), $force);
+        }
+    }
+
+    private function setReceiveDataFilterIfChanged(string $filter, bool $force): void
+    {
+        if (!$force && $this->GetBuffer('ReceiveDataFilter') === $filter) {
+            return;
+        }
+        $this->SetReceiveDataFilter($filter);
+        $this->SetBuffer('ReceiveDataFilter', $filter);
+        $this->SendDebug('ReceiveDataFilter', 'Gesetzt (' . strlen($filter) . ' Zeichen)', 0);
     }
 
     public function ReceiveData($JSONString): string

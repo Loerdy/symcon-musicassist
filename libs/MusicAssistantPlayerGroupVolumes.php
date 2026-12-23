@@ -198,6 +198,7 @@ trait MusicAssistantPlayerGroupVolumes
             } catch (Throwable $e) {
                 $this->SendDebug('Group member volumes', 'Aktualisierung konnte nicht abgeschlossen werden: ' . $e->getMessage(), 0);
             }
+            $this->applyReceiveDataFilter();
         }
 
         if ($updated) {
@@ -384,6 +385,8 @@ trait MusicAssistantPlayerGroupVolumes
                 return $this->queueGroupMemberVolumeRefreshUnlocked($memberIds, $isResync);
             });
             if ($schedule) {
+                // Neue Mitglieder sofort durchlassen, damit ihre Lautstärken bis zur Aktualisierung nicht verloren gehen.
+                $this->applyReceiveDataFilter();
                 $this->SetTimerInterval('RefreshGroupMemberVolumes', 100);
             }
             return;
@@ -449,6 +452,7 @@ trait MusicAssistantPlayerGroupVolumes
             return $this->queueGroupMemberVolumeRefreshUnlocked(null, true);
         });
         if ($schedule) {
+            $this->applyReceiveDataFilter();
             $this->SetTimerInterval('RefreshGroupMemberVolumes', 100);
         }
     }
@@ -712,6 +716,7 @@ trait MusicAssistantPlayerGroupVolumes
             $this->SetBuffer('GroupMemberMuteStates', '{}');
             return $this->removeGroupMemberVolumeVariablesUnlocked();
         });
+        $this->applyReceiveDataFilter();
         if ($updated) {
             $this->updateVisualization();
         }
@@ -739,6 +744,27 @@ trait MusicAssistantPlayerGroupVolumes
             return true;
         }
         return false;
+    }
+
+    // Mitglieder, deren player_updated die Gruppe braucht: die zugeordneten und die einer ausstehenden Aktualisierung.
+    // null, solange die Mitglieder unbekannt sind; dann muss jedes player_updated ankommen.
+    private function groupMemberReceiveDataFilterIdsUnlocked(): ?array
+    {
+        $map = $this->readGroupMemberVolumeMap();
+        if ($map === null) {
+            return null;
+        }
+        $memberIds = array_column($map, 'player_id');
+        $pending = $this->readPendingGroupMemberVolumeRefresh();
+        if ($pending !== null) {
+            if ($pending['member_ids'] === null) {
+                return null;
+            }
+            $memberIds = array_merge($memberIds, $pending['member_ids']);
+        }
+        $memberIds = array_values(array_unique($memberIds));
+        sort($memberIds);
+        return $memberIds;
     }
 
     private function withGroupMemberVolumeLock(callable $operation)
