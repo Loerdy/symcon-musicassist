@@ -53,6 +53,29 @@ class MusicAssistantShortcutTest extends MusicAssistantTestCase
         $this->assertSame(201, IPS_GetInstance($shortcutId)['InstanceStatus']);
     }
 
+    public function testReferencesFollowPlayerAndCustomImages(): void
+    {
+        $connectionId = $this->createConnection();
+        $playerInstanceId = $this->createProfiledPlayer($connectionId);
+        $imageId = $this->createUserImage($connectionId, 'x');
+        $shortcutId = $this->createShortcut($connectionId, $playerInstanceId, [
+            ['item' => 'radio:12', 'label' => '', 'image' => $imageId],
+            ['item' => 'radio:15', 'label' => '', 'image' => 0]
+        ]);
+        $shortcut = IPS\InstanceManager::getInstanceInterface($shortcutId);
+        $this->assertEqualsCanonicalizing([$playerInstanceId, $imageId], $shortcut->GetReferenceList());
+
+        $otherPlayerId = $this->createProfiledPlayer($connectionId);
+        IPS_SetProperty($shortcutId, 'PlayerInstanceID', $otherPlayerId);
+        IPS_SetProperty($shortcutId, 'Entries', '[]');
+        IPS_ApplyChanges($shortcutId);
+        $this->assertSame([$otherPlayerId], array_values($shortcut->GetReferenceList()));
+
+        IPS_SetProperty($shortcutId, 'PlayerInstanceID', 0);
+        IPS_ApplyChanges($shortcutId);
+        $this->assertSame([], $shortcut->GetReferenceList());
+    }
+
     public function testFormOffersRadiosAndPlaylistsOfPlayer(): void
     {
         $connectionId = $this->createConnection();

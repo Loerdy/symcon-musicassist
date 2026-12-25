@@ -56,6 +56,7 @@ class MusicAssistantShortcut extends IPSModule
 
         $entries = $this->readEntries();
         $this->registerCustomImageMessages($entries ?? []);
+        $this->registerReferences($entries ?? []);
         // Bei unlesbarer Eintragsliste bleiben vorhandene Bilder erhalten.
         if ($entries !== null) {
             $this->removeUnusedImageMedia($entries);
@@ -405,6 +406,20 @@ class MusicAssistantShortcut extends IPSModule
         foreach (array_keys($wanted) as $mediaId) {
             foreach (self::IMAGE_MESSAGES as $message) {
                 $this->RegisterMessage($mediaId, $message);
+            }
+        }
+    }
+
+    // Ohne Existenzprüfung: Beim Start von IP-Symcon sind andere Objekte eventuell noch nicht verfügbar.
+    private function registerReferences(array $entries): void
+    {
+        foreach ($this->GetReferenceList() as $referenceId) {
+            $this->UnregisterReference($referenceId);
+        }
+        $objectIds = [$this->ReadPropertyInteger('PlayerInstanceID'), ...array_column($entries, 'imageId')];
+        foreach (array_unique($objectIds) as $objectId) {
+            if ($objectId > 0) {
+                $this->RegisterReference($objectId);
             }
         }
     }

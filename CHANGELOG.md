@@ -7,6 +7,7 @@
 - Behoben: Ein Player zeigte nach einer langsamen oder fehlgeschlagenen Abfrage seiner Warteschlange (etwa direkt nach einem Neustart von Music Assistant) bis zum nächsten Verbindungsaufbau keinen Titel, kein Cover und keinen Wiedergabestatus mehr an; nur Lautstärke und Stummschaltung wurden aktualisiert. Die Connection fragt die fehlende Warteschlange jetzt nach, sobald Music Assistant eine Änderung meldet oder der Player sich erneut anmeldet. Eine verspätete Antwort löscht keine bestehende Zuordnung mehr, und auf Antworten wird 30 statt 15 Sekunden gewartet.
 - Behoben: Bei mehreren Player-Instanzen zeigten Player Wiedergabestatus, Titel und Cover teils erst bis zu 30 Sekunden nach dem Start oder Stopp an. Jedes Ereignis von Music Assistant wurde an alle Player-Instanzen zugestellt, auch wenn es einen anderen Player betraf; bei vielen Ereignissen staute sich die Verarbeitung. Jeder Player empfängt jetzt nur noch die Ereignisse seines eigenen Players, eine Gruppe mit eingeschalteten Lautstärken der Gruppenmitglieder zusätzlich die ihrer aktuellen Mitglieder.
 - Die große Querformat-Kachel des Players blendet die Scrollleiste der Bedienelemente aus (sie war in Edge, Chrome und Brave sichtbar); Scrollen bleibt möglich.
+- Der Schnellzugriff registriert den gewählten Player und eigene Bilder als Referenz; die Referenzsuche von IP-Symcon findet damit die Instanz.
 
 ## v2.6.0 — 2026-12-18
 
